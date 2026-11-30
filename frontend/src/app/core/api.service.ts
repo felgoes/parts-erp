@@ -464,4 +464,21 @@ export class ApiService {
   telemetrySummary(startDate: string, endDate: string): Observable<TelemetrySummary> {
     return this.integrationsApi.telemetrySummary(startDate, endDate);
   }
+  mercadoPagoStatus() { return this.marketplaceApi.mercadoPagoStatus(); }
+  mercadoPagoConfig() { return this.marketplaceApi.mercadoPagoConfig(); }
+  saveMercadoPagoConfig(payload: import('./models').MercadoPagoConfigUpdate) {
+    return this.marketplaceApi.saveMercadoPagoConfig(payload);
+  }
+  connectMercadoPago() { return this.marketplaceApi.connectMercadoPago(); }
+  disconnectMercadoPago() { return this.marketplaceApi.disconnectMercadoPago(); }
+  syncMercadoPago(startDate: string, endDate: string) {
+    return this.marketplaceApi.syncMercadoPago(startDate, endDate);
+  }
+  requestMercadoPagoReleaseReport(startDate: string, endDate: string) {
+    return this.marketplaceApi.requestMercadoPagoReleaseReport(startDate, endDate);
+  }
+  mercadoPagoOverview(startDate: string, endDate: string) {
+    return this.marketplaceApi.mercadoPagoOverview(startDate, endDate);
+  }
+
 }

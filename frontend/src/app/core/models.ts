@@ -14,3 +14,4 @@ export * from './models/telemetry';
 export * from './models/notifications';
 
 export * from './models/ad-performance';
+export * from './models/mercadopago';

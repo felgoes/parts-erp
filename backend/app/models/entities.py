@@ -4,6 +4,7 @@ from app.models import (
     company,  # noqa: F401
     enums,  # noqa: F401
     integrations,  # noqa: F401
+    mercadopago,  # noqa: F401
     full,  # noqa: F401
     purchases,  # noqa: F401
     sales,  # noqa: F401
@@ -55,6 +56,13 @@ from app.models.sales import (  # noqa: F401
     StockMovement,
 )
 from app.models.telemetry import HealthSnapshot, TelemetryEvent  # noqa: F401  (reexportado)
+from app.models.mercadopago import (
+    MercadoPagoAccount,
+    MercadoPagoConfig,
+    MercadoPagoMovement,
+    MercadoPagoPayment,
+    MercadoPagoReportTask,
+)  # noqa: F401
 from app.models.users import (  # noqa: F401
     AuthSession,
     ErpSettings,

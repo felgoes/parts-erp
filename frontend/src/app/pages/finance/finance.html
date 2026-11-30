@@ -76,6 +76,107 @@
     </aside>
   }
 
+  <section class="mp-finance card" aria-labelledby="mp-finance-title">
+    <div class="section-title">
+      <div>
+        <p class="eyebrow">{{ mpData()?.connected ? 'Conta conectada · leitura' : 'Conta não conectada' }}</p>
+        <h2 id="mp-finance-title">Mercado Pago</h2>
+        <p>Recebimentos, tarifas e previsões da conta no período selecionado.</p>
+      </div>
+      @if (mpData()?.connected) {
+        <div class="mp-actions">
+          <button class="secondary" type="button" (click)="syncMercadoPago()" [disabled]="mpSyncing()">
+            {{ mpSyncing() ? 'Sincronizando…' : 'Atualizar pagamentos' }}
+          </button>
+          <button class="text-button" type="button" (click)="syncMercadoPagoReport()" [disabled]="mpReportSyncing()">
+            {{ mpReportSyncing() ? 'Solicitando…' : 'Atualizar extrato da conta' }}
+          </button>
+        </div>
+      }
+    </div>
+    @if (mpLoading() && !mpData()) {
+      <p aria-live="polite">Carregando pagamentos do Mercado Pago…</p>
+    } @else if (mpError()) {
+      <p class="form-message" role="status">{{ mpError() }}</p>
+      <button class="text-button" type="button" (click)="loadMercadoPago()">Tentar novamente</button>
+    } @else if (mpData(); as mp) {
+      @if (!mp.connected) {
+        <p class="mp-empty">Conecte sua conta em <a href="/integrations">Integrações</a> para acompanhar os recebimentos.</p>
+      } @else {
+        <div class="mp-metrics">
+          <article><span>Recebido bruto</span><strong>{{ mp.gross_received | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article><span>Líquido recebido</span><strong>{{ mp.net_received | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article><span>Tarifas</span><strong>{{ mp.fees | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article><span>Estornos</span><strong>{{ mp.refunded | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article class="mp-forecast"><span>Previsão de liberação · próximos 30 dias</span>
+            <strong>{{ mp.upcoming_release_amount | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong>
+            <small>{{ mp.upcoming_release_count }} pagamento(s) aprovado(s)</small>
+          </article>
+          <article><span>Pagamentos pendentes</span><strong>{{ mp.pending_amount | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article><span>Saldo disponível · extrato</span>
+            <strong>{{ mp.available_balance === null ? '—' : (mp.available_balance | currency:'BRL':'symbol':'1.2-2':'pt-BR') }}</strong>
+            <small>{{ reportStatusLabel(mp.report_status) }}</small>
+          </article>
+          <article><span>Créditos no extrato</span><strong>{{ mp.wallet_credits | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+          <article><span>Débitos no extrato</span><strong>{{ mp.wallet_debits | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></article>
+        </div>
+        @if (mpReportMessage()) { <p class="form-message" role="status">{{ mpReportMessage() }}</p> }
+        @if (mp.wallet_movements.length) {
+          <div class="mp-release-list">
+            <strong>Movimentações do extrato da conta</strong>
+            @for (movement of mp.wallet_movements; track $index) {
+              <div>
+                <span>{{ movement.date | date:'dd/MM/yyyy HH:mm':'America/Sao_Paulo' }} · {{ movement.description || movement.record_type }}
+                  @if (movement.payment_method) { · {{ movement.payment_method }} }
+                </span>
+                <strong>
+                  @if (isPositive(movement.net_credit_amount)) { +{{ movement.net_credit_amount | currency:'BRL':'symbol':'1.2-2':'pt-BR' }} }
+                  @else { −{{ movement.net_debit_amount | currency:'BRL':'symbol':'1.2-2':'pt-BR' }} }
+                </strong>
+              </div>
+            }
+          </div>
+        }
+        @if (mp.releases.length) {
+          <div class="mp-release-list">
+            <strong>Liberações previstas</strong>
+            @for (release of mp.releases; track release.date) {
+              <div><span>{{ releaseDate(release.date) }} · {{ release.count }} pagamento(s)</span>
+                <strong>{{ release.amount | currency:'BRL':'symbol':'1.2-2':'pt-BR' }}</strong></div>
+            }
+          </div>
+        }
+        <div class="mp-table-wrap">
+          <table class="mp-payments">
+            <thead><tr><th>Pagamento</th><th>Data</th><th>Meio</th><th>Status</th><th>Valor bruto</th><th>Líquido</th><th>Liberação</th></tr></thead>
+            <tbody>
+              @for (payment of mp.recent_payments; track payment.payment_id) {
+                <tr>
+                  <td>{{ payment.payment_id }}</td>
+                  <td>{{ payment.date_approved || payment.date_created | date:'dd/MM/yyyy HH:mm':'America/Sao_Paulo' }}</td>
+                  <td>{{ payment.payment_method_id || payment.payment_type_id || '—' }}</td>
+                  <td>{{ paymentStatus(payment.status) }}</td>
+                  <td>{{ payment.gross_amount | currency:payment.currency_id:'symbol':'1.2-2':'pt-BR' }}</td>
+                  <td>{{ (payment.net_amount || payment.gross_amount) | currency:payment.currency_id:'symbol':'1.2-2':'pt-BR' }}</td>
+                  <td>{{ payment.money_release_date ? (payment.money_release_date | date:'dd/MM/yyyy':'America/Sao_Paulo') : '—' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7">Nenhum pagamento encontrado para este período.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="mp-source-note">
+          Pagamentos atualizados {{ mp.last_sync_at ? (mp.last_sync_at | date:'dd/MM/yyyy HH:mm':'America/Sao_Paulo') : 'aguardando sincronização' }}.
+          Extrato atualizado {{ mp.report_updated_at ? (mp.report_updated_at | date:'dd/MM/yyyy HH:mm':'America/Sao_Paulo') : 'ainda não consultado' }}.
+          A tela consulta a sincronização a cada minuto; eventos de pagamento chegam por webhook.
+          Valores de liberação são previsões do Mercado Pago, não confirmação de crédito bancário.
+          O extrato consolidado inclui créditos e débitos disponibilizados pelo relatório de liberações do Mercado Pago.
+        </p>
+      }
+    }
+  </section>
+
   <section class="finance-results card">
     <div class="section-title">
       <div>

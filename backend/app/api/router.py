@@ -15,6 +15,8 @@ from app.api.routes import (
     finance,
     fleet,
     integrations,
+    integrations_mercadopago,
+    integrations_mercadopago_finance,
     invoices,
     live_updates,
     market_studies,
@@ -28,6 +30,7 @@ from app.api.routes import (
     telemetry,
     users,
     webhooks,
+    webhooks_mercadopago,
 )
 
 api_router = APIRouter()
@@ -57,6 +60,9 @@ api_router.include_router(invoices.router)
 api_router.include_router(live_updates.router)
 api_router.include_router(webhooks.router)
 api_router.include_router(webhooks.shopee_router)
+api_router.include_router(webhooks_mercadopago.router)
 api_router.include_router(market_studies.router)
 api_router.include_router(integrations.router)
 api_router.include_router(integrations.shopee_router)
+api_router.include_router(integrations_mercadopago.router)
+api_router.include_router(integrations_mercadopago_finance.router)

@@ -36,9 +36,11 @@ import {
   PushNotification,
 } from '../models';
 import { queryParams } from './http-helpers';
+import { MercadoPagoApi } from './mercadopago-api';
 @Injectable({ providedIn: 'root' })
 export class MarketplaceApi {
   private readonly http = inject(HttpClient);
+  private readonly mercadoPago = inject(MercadoPagoApi);
   private readonly base = apiUrl('');
   automateMarketplaceOrder(id: string): Observable<MarketplaceOrder> {
     return this.http.post<MarketplaceOrder>(
@@ -107,4 +109,21 @@ export class MarketplaceApi {
   connectShopee(): Observable<{ authorization_url: string }> {
     return this.http.get<{ authorization_url: string }>(this.base + '/integrations/shopee/connect');
   }
+  mercadoPagoStatus() { return this.mercadoPago.status(); }
+  mercadoPagoConfig() { return this.mercadoPago.config(); }
+  saveMercadoPagoConfig(payload: import('../models').MercadoPagoConfigUpdate) {
+    return this.mercadoPago.saveConfig(payload);
+  }
+  connectMercadoPago() { return this.mercadoPago.connect(); }
+  disconnectMercadoPago() { return this.mercadoPago.disconnect(); }
+  syncMercadoPago(startDate: string, endDate: string) {
+    return this.mercadoPago.sync(startDate, endDate);
+  }
+  requestMercadoPagoReleaseReport(startDate: string, endDate: string) {
+    return this.mercadoPago.requestReleaseReport(startDate, endDate);
+  }
+  mercadoPagoOverview(startDate: string, endDate: string) {
+    return this.mercadoPago.overview(startDate, endDate);
+  }
+
 }

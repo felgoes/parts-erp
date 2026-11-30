@@ -11,6 +11,7 @@ import {
 } from '../../core/models';
 import { AssistantConfiguration } from '../../core/models/assistant';
 import { PageHeader } from '../../shared/page-header';
+import { MercadoPagoSettingsPanel } from './mercadopago-settings-panel';
 
 type Rules = { import_orders: boolean; automatic_stock: boolean; sync_documents: boolean };
 type MlForm = Rules & {
@@ -30,7 +31,7 @@ type ShopeeForm = Rules & {
 
 @Component({
   selector: 'app-integrations',
-  imports: [DatePipe, FormsModule, PageHeader],
+  imports: [DatePipe, FormsModule, PageHeader, MercadoPagoSettingsPanel],
   templateUrl: './integrations.html',
   styleUrl: './integrations.scss',
 })

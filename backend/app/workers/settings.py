@@ -40,6 +40,9 @@ from app.workers.marketplace_full import (
     process_full_stock_notification,
     sync_mercadolivre_full,
 )
+from app.workers.mercadopago import (
+    sync_mp_payment, sync_mp_payments, sync_mp_recent, sync_mp_release_reports,
+)
 from app.workers.vehicle_market import refresh_vehicle_market_fleet, vehicle_market_cron_jobs
 
 logger = logging.getLogger(__name__)
@@ -329,6 +332,10 @@ class WorkerSettings:
         refresh_vehicle_market_fleet,
         sync_mercadolivre_ad_metrics,
         sync_mercadolivre_full,
+        sync_mp_payment,
+        sync_mp_payments,
+        sync_mp_recent,
+        sync_mp_release_reports,
     ]
     cron_jobs = [
         cron(
@@ -371,6 +378,8 @@ class WorkerSettings:
         ),
         *marketplace_full_cron_jobs,
         *vehicle_market_cron_jobs,
+        cron(sync_mp_recent, name="sync-mercadopago-recent", minute=set(range(0, 60, 5)), second=50),
+        cron(sync_mp_release_reports, name="sync-mercadopago-release-reports", minute=set(range(60)), second=55),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 10

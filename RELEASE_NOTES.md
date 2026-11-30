@@ -1,3 +1,7 @@
+## 30 de novembro de 2026 — integração financeira Mercado Pago
+
+- O Financeiro agora pode acompanhar, em modo somente leitura, pagamentos da conta Mercado Pago, tarifas, estornos, previsões de liberação e movimentações do relatório financeiro. A conexão usa OAuth, tokens criptografados, webhooks assinados e reconciliação periódica. A tela deixa claro quando a conta ainda não foi autorizada; consulte [a configuração do Mercado Pago](docs/mercado-pago.md). Valores de liberação são previsões, e o extrato depende do processamento assíncrono do Mercado Pago.
+
 ## 20 de novembro de 2026 — saldo preservado na importação de catálogo
 
 - A importação de produtos do Mercado Livre atualiza a disponibilidade dos anúncios sem substituir o saldo operacional do ERP. Unidades Full em transferência e movimentos já escriturados são preservados; novos produtos aguardam entrada ou conciliação de estoque. [Commit implantado · d84ce0b](https://github.com/felgoes/parts-erp/commit/d84ce0ba99c06036a744c8ce94374c6b07124772). Testes de regressão, validação local de QA, build e verificações de API, Nginx e HTTPS do site e do ERP aprovados.

@@ -1,0 +1,50 @@
+<div class="group-label">FINANCEIRO</div>
+<section class="settings-layout">
+  <form class="settings-panel" (ngSubmit)="save()">
+    <div class="section-title">
+      <div>
+        <h2>Mercado Pago</h2>
+        <p>Recebimentos, tarifas e previsão de liberação. Acesso somente de leitura.</p>
+      </div>
+      <span class="status" [class.ok]="status()?.connected">
+        {{ status()?.connected ? 'Conectado' : status()?.configured ? 'Configurado' : 'Pendente' }}
+      </span>
+    </div>
+    <div class="form-grid">
+      <label>Client ID<input name="mp_client_id" [(ngModel)]="form.client_id" required /></label>
+      <label>Client secret<input name="mp_client_secret" type="password"
+        [(ngModel)]="form.client_secret"
+        [placeholder]="config()?.client_secret_configured ? 'Mantido — informe para trocar' : 'Informe o segredo'" /></label>
+      <label class="span-2">URL de retorno OAuth
+        <input name="mp_redirect_uri" [(ngModel)]="form.redirect_uri" required />
+        <small>Cadastre esta mesma URL na aplicação Mercado Pago.</small>
+      </label>
+      <label class="span-2">Chave secreta do webhook
+        <input name="mp_webhook_secret" type="password" [(ngModel)]="form.webhook_secret"
+          [placeholder]="config()?.webhook_secret_configured ? 'Mantida — informe para trocar' : 'Informe após configurar o webhook'" />
+        <small>Fica criptografada no servidor e não é exibida novamente.</small>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button class="primary" [disabled]="saving()">
+        {{ saving() ? 'Salvando…' : 'Salvar Mercado Pago' }}</button>
+      <button type="button" class="text-button" (click)="connect()"
+        [disabled]="!status()?.configured || connecting()">
+        {{ connecting() ? 'Abrindo…' : status()?.connected ? 'Reconectar conta' : 'Conectar conta' }}
+      </button>
+    </div>
+    @if (message()) { <p class="form-message" role="status">{{ message() }}</p> }
+  </form>
+  <aside class="help-panel channel-help">
+    <div class="channel-icon">MP</div>
+    <h2>Autorização e notificações</h2>
+    <p>O ERP só lê dados. Autorize a própria conta na página oficial do Mercado Pago.</p>
+    <dl>
+      <dt>Conta</dt><dd>{{ status()?.connected ? (status()?.nickname || status()?.seller_id) : 'Ainda não conectada' }}</dd>
+      <dt>Última sincronização</dt><dd>{{ status()?.last_sync_at ? (status()?.last_sync_at | date:'short':'America/Sao_Paulo') : 'Aguardando conexão' }}</dd>
+    </dl>
+    <p>Configure o evento <code>payment</code> no Mercado Pago para:</p>
+    <p><code>{{ webhookUrl() }}</code></p>
+    <p>Use o tipo Webhook e informe a chave de assinatura no campo ao lado.</p>
+  </aside>
+</section>

@@ -1,3 +1,7 @@
+## 5 de dezembro de 2026 — teste de códigos de barras
+
+- O menu Estoque e compras ganhou “Testar código de barras”, também acessível pelo Mercado Livre Full. Leia etiquetas pela câmera ou leitor USB/Bluetooth, veja o conteúdo completo e compare com o código esperado, sem alterar estoque ou envios. No Android instalado, o botão de câmera abre o leitor no navegador do celular. [Commit implantado · d5a0921](https://github.com/felgoes/parts-erp/commit/d5a0921ffee1f174f6f9dccddeeb9e79079274b7). HML em desktop e celular, 334 testes de backend, 105 de frontend, build e verificações locais e públicas aprovados. A leitura de uma etiqueta física no aparelho ainda não foi exercitada.
+
 ## 30 de novembro de 2026 — integração financeira Mercado Pago
 
 - O Financeiro agora pode acompanhar, em modo somente leitura, pagamentos da conta Mercado Pago, tarifas, estornos, previsões de liberação e movimentações do relatório financeiro. A conexão usa OAuth, tokens criptografados, webhooks assinados e reconciliação periódica. A tela deixa claro quando a conta ainda não foi autorizada; consulte [a configuração do Mercado Pago](docs/mercado-pago.md). Valores de liberação são previsões, e o extrato depende do processamento assíncrono do Mercado Pago.

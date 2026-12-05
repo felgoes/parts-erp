@@ -14,7 +14,24 @@ export interface InvoiceDocument {
   filename: string;
   created_at: string;
 }
+export interface InvoiceFinancials {
+  gross: string;
+  marketplace_fee: string | null;
+  seller_shipping: string | null;
+  deductions: string | null;
+  net: string | null;
+  buyer_paid: string | null;
+  product_discount: string | null;
+  refund_amount: string | null;
+  released_amount: string | null;
+  release_date: string | null;
+  release_status: 'released' | 'pending' | 'unknown' | 'manual';
+  status: 'complete' | 'pending' | 'cancelled' | 'manual';
+  issues: string[];
+  synced_at: string | null;
+}
 export interface Invoice {
+  financials?: InvoiceFinancials | null;
   id: string;
   number: string;
   customer_id: string | null;

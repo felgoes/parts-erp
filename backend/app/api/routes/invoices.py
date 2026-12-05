@@ -29,6 +29,7 @@ from app.schemas.common import (
     InvoiceTrackingOut,
 )
 from app.services.after_sale import after_sales_for_invoices, invoice_after_sale
+from app.services.invoice_financials import attach_invoice_financials
 from app.services.invoice_tracking import attach_invoice_tracking, tracking_last_update
 from app.services.shipping_route import build_shipping_route, shipping_route_synced
 from app.services.tracking_destination import (
@@ -105,6 +106,7 @@ def list_invoices(
         output = InvoiceOut.model_validate(invoice)
         output.after_sale = after_sales.get(invoice.id)
         outputs.append(output)
+    attach_invoice_financials(db, outputs)
     attach_invoice_tracking(db, outputs)
     return outputs
 
@@ -236,6 +238,7 @@ def get_invoice(
                     for event in event_list
                 ],
             )
+    attach_invoice_financials(db, [result])
     return result
 
 

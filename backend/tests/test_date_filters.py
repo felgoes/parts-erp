@@ -211,7 +211,7 @@ def test_marketplace_revenue_discounts_fees_and_seller_shipping(db: Session) -> 
         )
         confirm_invoice(db, invoice)
         invoice.issued_at = datetime(2026, 8, 15, 15, tzinfo=UTC)
-        payload = {"order_items": [{"sale_fee": "10.00"}]}
+        payload = {"order_items": [{"sale_fee": "10.00", "quantity": 1}]}
         if shipping_synced:
             payload.update(
                 {

@@ -106,7 +106,9 @@ def reconcile_shipping_costs(
     updated = 0
     for order in orders:
         payload = order.payload if isinstance(order.payload, dict) else {}
-        if payload.get("_erp_shipping_cost_synced_at"):
+        if payload.get("_erp_shipping_cost_synced_at") and not payload.get("_erp_shipping_cost_error") and (
+            not payload.get("pack_id") or payload.get("_erp_shipping_order_ids")
+        ):
             continue
         if sync_seller_shipping_cost(db, order, account) is not None:
             updated += 1

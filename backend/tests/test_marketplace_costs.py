@@ -20,8 +20,8 @@ def test_uses_order_sale_fee_and_seller_shipping_without_double_counting():
         status="paid",
         payload={
             "order_items": [
-                {"sale_fee": "4.50"},
-                {"sale_fee": "5.50"},
+                {"sale_fee": "4.50", "quantity": 1},
+                {"sale_fee": "5.50", "quantity": 1},
             ],
             "_erp_seller_shipping_cost": "12.34",
             "_erp_shipping_cost_synced_at": "2026-10-18T18:00:00+00:00",
@@ -41,7 +41,8 @@ def test_uses_order_sale_fee_and_seller_shipping_without_double_counting():
     assert costs.complete is True
     assert revenue.net == Decimal("77.66")
     shared = marketplace_order_costs(order, shipment_order_count=2)
-    assert shared.seller_shipping_cost == Decimal("6.17")
+    assert shared.shipping_cost_known is False
+    assert shared.complete is False
 
 
 def test_marks_revenue_as_partial_when_shipping_cost_is_not_synced():
@@ -50,7 +51,7 @@ def test_marks_revenue_as_partial_when_shipping_cost_is_not_synced():
         external_order_id="COST-2",
         seller_id="77",
         status="paid",
-        payload={"order_items": [{"sale_fee": "8.00"}]},
+        payload={"order_items": [{"sale_fee": "8.00", "quantity": 1}]},
     )
     invoice = SalesInvoice(
         number="VEN-COST-2",
@@ -74,8 +75,9 @@ def test_falls_back_to_payment_marketplace_fee_for_old_orders():
         status="paid",
         payload={
             "order_items": [{"quantity": 1, "unit_price": "40.00"}],
-            "payments": [{"marketplace_fee": "6.25"}],
+            "payments": [{"marketplace_fee": "6.25", "status": "approved"}],
             "_erp_shipping_cost_synced_at": "2026-10-18T18:00:00+00:00",
+            "_erp_seller_shipping_cost": "0",
         },
     )
 

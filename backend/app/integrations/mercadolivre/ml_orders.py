@@ -84,6 +84,11 @@ def sync_order(db: Session, seller_id: str, resource: str) -> MarketplaceOrder:
             "_erp_destination_address",
             "_erp_destination_locality",
             "_erp_shipping_route",
+            "_erp_seller_shipping_cost",
+            "_erp_shipping_cost_synced_at",
+            "_erp_shipping_cost_error",
+            "_erp_shipping_order_ids",
+            "_erp_financial_synced_at",
         )
         record.status = str(order.get("status", "unknown"))
         record.payload = {**order, **{

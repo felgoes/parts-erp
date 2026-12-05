@@ -1,0 +1,37 @@
+<section aria-labelledby="sale-money-heading">
+  <header><div><h2 id="sale-money-heading">Valores da venda</h2><p>Do valor vendido ao líquido da operação</p></div>
+    @if (source() === 'mercadolivre') {
+      <button type="button" class="secondary small" [disabled]="busy()" (click)="refresh()">{{ busy() ? 'Atualizando…' : 'Atualizar valores' }}</button>
+    }
+  </header>
+  @if (error()) { <p class="warning" role="alert">{{ error() }}</p> }
+  @if (value(); as money) {
+    <dl>
+      <div><dt>Valor bruto da venda</dt><dd>{{ money.gross | currency: 'BRL' }}</dd></div>
+      @if (money.product_discount && +money.product_discount > 0) {
+        <div class="informational"><dt>Desconto no produto <small>Já aplicado ao valor acima</small></dt><dd>{{ money.product_discount | currency: 'BRL' }}</dd></div>
+      }
+      <div><dt>Tarifa de venda</dt><dd>{{ money.marketplace_fee === null ? 'A confirmar' : '− ' + (money.marketplace_fee | currency: 'BRL') }}</dd></div>
+      <div><dt>Envio pago pelo vendedor</dt><dd>{{ money.seller_shipping === null ? 'A confirmar' : '− ' + (money.seller_shipping | currency: 'BRL') }}</dd></div>
+      <div><dt>Total descontado</dt><dd>{{ money.deductions === null ? 'A confirmar' : '− ' + (money.deductions | currency: 'BRL') }}</dd></div>
+      <div class="net"><dt>Valor líquido da venda</dt><dd>{{ money.net === null ? 'A confirmar' : (money.net | currency: 'BRL') }}</dd></div>
+      @if (money.refund_amount && +money.refund_amount > 0) {
+        <div><dt>Reembolso informado <small>Acerto financeiro pendente</small></dt><dd>{{ money.refund_amount | currency: 'BRL' }}</dd></div>
+      }
+      @if (money.buyer_paid !== null) {
+        <div class="informational"><dt>Total pago pelo comprador <small>Pode incluir frete ou encargos do comprador</small></dt><dd>{{ money.buyer_paid | currency: 'BRL' }}</dd></div>
+      }
+    </dl>
+    @for (issue of money.issues; track issue) { <p class="warning">{{ issue }}</p> }
+    @if (money.release_status === 'released') {
+      <p class="release">Liberação informada pela plataforma: {{ money.released_amount === null ? 'valor a confirmar' : (money.released_amount | currency: 'BRL') }}</p>
+    } @else if (money.release_status === 'manual') {
+      <p class="release">Venda manual: líquido sem tarifas de plataforma registradas. O recebimento não é confirmado por este registro.</p>
+    } @else {
+      <p class="release">{{ money.release_status === 'pending' ? 'Dinheiro ainda não liberado pela plataforma.' : 'A plataforma ainda não informou a liberação do dinheiro.' }} O líquido da venda não representa saldo já disponível.</p>
+    }
+    @if (money.release_date) { <small>Data de liberação informada: {{ money.release_date | date: 'dd/MM/yyyy HH:mm' : 'America/Sao_Paulo' }}</small> }
+    @if (money.synced_at) { <small>Valores consultados em {{ money.synced_at | date: 'dd/MM/yyyy HH:mm' : 'America/Sao_Paulo' }}</small> }
+    <small>O líquido considera as tarifas e o envio desta venda. Não representa lucro: custo da peça, tributos e despesas da empresa ficam fora deste cálculo.</small>
+  } @else { <p>Composição financeira ainda não disponível.</p> }
+</section>

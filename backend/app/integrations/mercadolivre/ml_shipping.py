@@ -60,11 +60,9 @@ def sync_seller_shipping_cost(
     if not record.shipment_id:
         _shipping_cost_metadata(
             record,
-            _erp_seller_shipping_cost="0",
-            _erp_shipping_cost_synced_at=synced_at,
-            _erp_shipping_cost_error=None,
+            _erp_shipping_cost_error="Envio ainda não identificado; custo não confirmado.",
         )
-        return Decimal("0")
+        return None
 
     try:
         result = MercadoLivreClient(db, account).get(
@@ -81,8 +79,6 @@ def sync_seller_shipping_cost(
             )
             == str(record.seller_id)
         ]
-        if not matching and len(candidates) == 1:
-            matching = candidates
         if not matching:
             raise MercadoLivreError("O custo do vendedor não foi informado no envio")
         values = [
@@ -92,7 +88,21 @@ def sync_seller_shipping_cost(
         ]
         if len(values) != len(matching):
             raise MercadoLivreError("O envio veio sem o valor final do vendedor")
+        if any(not value.is_finite() or value < 0 for value in values):
+            raise MercadoLivreError("Custo de envio inválido")
         cost = sum(values, Decimal("0"))
+        order_ids = [str(record.external_order_id)]
+        if (record.payload or {}).get("pack_id"):
+            items = MercadoLivreClient(db, account).get(
+                f"/shipments/{record.shipment_id}/items", extra_headers={"x-format-new": "true"},
+            )
+            if not isinstance(items, list) or not items:
+                raise MercadoLivreError("Não foi possível confirmar os pedidos deste envio")
+            order_ids = sorted({str(item.get("order_id")) for item in items
+                                if isinstance(item, dict) and item.get("order_id")
+                                and str(item.get("sender_id") or item.get("seller_id") or record.seller_id) == str(record.seller_id)})
+            if str(record.external_order_id) not in order_ids:
+                raise MercadoLivreError("Pedido não identificado nos itens do envio")
     except (MercadoLivreError, InvalidOperation, ValueError) as exc:
         _shipping_cost_metadata(record, _erp_shipping_cost_error=str(exc)[:500])
         return None
@@ -100,6 +110,7 @@ def sync_seller_shipping_cost(
     _shipping_cost_metadata(
         record,
         _erp_seller_shipping_cost=str(cost),
+        _erp_shipping_order_ids=order_ids,
         _erp_shipping_cost_synced_at=synced_at,
         _erp_shipping_cost_error=None,
     )

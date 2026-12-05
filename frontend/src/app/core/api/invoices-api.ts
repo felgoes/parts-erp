@@ -74,6 +74,9 @@ export class InvoicesApi {
       note,
     });
   }
+  refreshInvoiceFinancials(id: string): Observable<import('../models/invoices').InvoiceFinancials> {
+    return this.http.post<import('../models/invoices').InvoiceFinancials>(`${this.base}/invoices/${id}/financials/refresh`, {});
+  }
   createInvoice(payload: unknown): Observable<Invoice> {
     return this.http.post<Invoice>(`${this.base}/invoices`, payload);
   }

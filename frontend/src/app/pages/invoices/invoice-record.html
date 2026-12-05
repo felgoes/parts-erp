@@ -25,8 +25,9 @@
         </div>
       </div>
       <div class="sale-total">
-        <span>Total da venda</span>
+        <span>Valor bruto da venda</span>
         <strong>{{ sale.total | currency: 'BRL' }}</strong>
+        <small>Líquido: {{ sale.financials?.net == null ? 'A confirmar' : (sale.financials!.net | currency: 'BRL') }}</small>
         @if (!online && canConfirm()) {
           <button type="button" class="primary" (click)="confirm(sale)" [disabled]="confirming()">
             {{ confirming() ? 'Confirmando…' : 'Confirmar venda' }}
@@ -120,6 +121,7 @@
       </section>
 
       <aside class="record-rail" aria-label="Detalhes complementares">
+        <app-invoice-financials [invoiceId]="sale.id" [source]="sale.source" [financials]="sale.financials || null" />
         @if (tracking) {
           <details id="sale-tracking" class="record-fold" [open]="trackingOpen()" (toggle)="trackingOpen.set($any($event.currentTarget).open)">
             <summary>

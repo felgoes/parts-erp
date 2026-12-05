@@ -24,7 +24,7 @@
             <span class="overview-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 7-8m-5 0h5v5" /></svg>
             </span>
-            Receita líquida
+            Valor das vendas
           </h2>
           @if (canReadFinancial()) {
           <button class="overview-link overview-privacy" type="button"
@@ -43,10 +43,14 @@
             <strong class="overview-value">
               @if (financialSummaryHidden() || !canReadFinancial()) {
                 ••••••
+              } @else if (summary.marketplace_costs_pending) {
+                A confirmar
               } @else {
                 <app-overview-count [value]="summary.revenue_month" [currency]="true" />
               }
             </strong>
+            <p>Líquido da venda</p>
+            <p>Bruto: {{ financialSummaryHidden() || !canReadFinancial() ? '••••••' : (summary.gross_revenue_month | currency: 'BRL') }}</p>
             <p><app-overview-count [value]="summary.confirmed_sales" [units]="confirmedSaleUnits" /></p>
           </div>
           @if (canReadFinancial()) {
@@ -56,10 +60,10 @@
           }
         </div>
         @if (summary.marketplace_costs_pending && !financialSummaryHidden() && canReadFinancial()) {
-          <p class="overview-warning">Receita parcial · {{ summary.marketplace_costs_pending }} venda(s) sem custo completo do ML</p>
+          <p class="overview-warning">Líquido pendente · {{ summary.marketplace_costs_pending }} venda(s) aguardam valores confirmados do ML</p>
         }
       </section>
-      <app-sales-trend class="overview-trend" [daily]="summary.daily" [countOnly]="financialSummaryHidden() || !canReadFinancial()" />
+      <app-sales-trend class="overview-trend" [daily]="summary.daily" [countOnly]="financialSummaryHidden() || !canReadFinancial() || !!summary.marketplace_costs_pending" />
     </div>
     <div class="overview-side">
       <section class="overview-tasks" aria-labelledby="overview-tasks-heading">
@@ -111,7 +115,8 @@
                   @if (invoice.tracking?.destination_locality; as locality) { <small>{{ locality }}</small> }
                 </span>
                 <span class="overview-sale-detail">
-                  <strong>{{ financialSummaryHidden() || !canReadFinancial() ? '••••••' : (invoice.total | currency: 'BRL') }}</strong>
+                  <strong>Bruto {{ financialSummaryHidden() || !canReadFinancial() ? '••••••' : (invoice.total | currency: 'BRL') }}</strong>
+                  <small>Líquido {{ financialSummaryHidden() || !canReadFinancial() ? '••••••' : invoice.financials?.net == null ? 'a confirmar' : (invoice.financials!.net | currency: 'BRL') }}</small>
                   <small [attr.data-stage]="stage">{{ saleStageLabel(stage) }}</small>
                 </span>
                 <span class="overview-arrow" aria-hidden="true">›</span>
@@ -160,9 +165,9 @@
         </div>
         <div class="financial-kpis">
           <div class="financial-kpi primary-kpi">
-            <span>Receita líquida</span><strong>{{ finance.revenue | currency: 'BRL' }}</strong
+            <span>Receita líquida</span><strong>{{ finance.marketplace_costs_pending ? 'A confirmar' : (finance.revenue | currency: 'BRL') }}</strong
             ><small
-              [class.positive-text]="finance.revenue_change_percent >= 0"
+              [hidden]="!!finance.marketplace_costs_pending" [class.positive-text]="finance.revenue_change_percent >= 0"
               [class.negative-text]="finance.revenue_change_percent < 0"
               >{{ finance.revenue_change_percent >= 0 ? '↑' : '↓' }}
               {{ abs(finance.revenue_change_percent) | number: '1.0-2' }}% vs. período
@@ -174,9 +179,9 @@
             ><small>Valor das vendas antes das tarifas do ML</small>
           </div>
           <div class="financial-kpi">
-            <span>Comissões ML</span
+            <span>Comissões ML confirmadas</span
             ><strong>{{ finance.marketplace_fee_amount | currency: 'BRL' }}</strong
-            ><small>Tarifas reais informadas pelo Mercado Livre</small>
+            ><small>Somente tarifas disponíveis na integração</small>
           </div>
           <div class="financial-kpi">
             <span>Frete do vendedor</span
@@ -185,7 +190,7 @@
           </div>
           <div class="financial-kpi">
             <span>Ticket líquido médio</span
-            ><strong>{{ finance.average_ticket | currency: 'BRL' }}</strong
+            ><strong>{{ finance.marketplace_costs_pending ? 'A confirmar' : (finance.average_ticket | currency: 'BRL') }}</strong
             ><small>{{ finance.sales_count }} vendas confirmadas</small>
           </div>
           <div class="financial-kpi">
@@ -199,11 +204,10 @@
         </div>
         @if (finance.marketplace_costs_pending) {
           <p class="cost-pending">
-            {{ finance.marketplace_costs_pending }} venda(s) ainda aguardam o custo final de frete
-            do Mercado Livre. A receita será ajustada após a sincronização.
+            {{ finance.marketplace_costs_pending }} venda(s) aguardam valores confirmados. O líquido total ficará disponível quando todas estiverem conciliadas.
           </p>
         }
-        <div class="financial-grid">
+        <div class="financial-grid" [hidden]="!!finance.marketplace_costs_pending">
           <section class="financial-panel">
             <div class="section-heading">
               <div>

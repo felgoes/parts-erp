@@ -9,6 +9,7 @@ from pydantic import (
 )
 
 from app.schemas.base import ORMModel, UtcModel
+from app.schemas.invoice_financials import InvoiceFinancialsOut
 from app.schemas.shipping_route import ShippingRouteOut
 
 
@@ -150,6 +151,7 @@ class AfterSaleCloseIn(BaseModel):
 
 
 class InvoiceOut(ORMModel):
+    financials: InvoiceFinancialsOut | None = None
     id: str
     number: str
     customer_id: str | None

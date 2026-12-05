@@ -18,6 +18,7 @@ from app.api.routes import (
     integrations_mercadopago,
     integrations_mercadopago_finance,
     invoices,
+    invoice_financials,
     live_updates,
     market_studies,
     payables,
@@ -58,6 +59,7 @@ api_router.include_router(catalog.router)
 api_router.include_router(catalog_ranking.router)
 api_router.include_router(telemetry.router)
 api_router.include_router(customers.router)
+api_router.include_router(invoice_financials.router)
 api_router.include_router(invoices.router)
 api_router.include_router(live_updates.router)
 api_router.include_router(webhooks.router)

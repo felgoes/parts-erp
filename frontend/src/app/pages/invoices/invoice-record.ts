@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { InvoiceFinancialsPanel } from './invoice-financials';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -26,7 +27,7 @@ const ORIGINS = {
 
 @Component({
   selector: 'app-invoice-record',
-  imports: [AfterSaleWorkflow, CurrencyPipe, DatePipe, DecimalPipe, EntryMotion, RouterLink, TrackingPanel],
+  imports: [InvoiceFinancialsPanel, AfterSaleWorkflow, CurrencyPipe, DatePipe, DecimalPipe, EntryMotion, RouterLink, TrackingPanel],
   templateUrl: './invoice-record.html',
   styleUrl: './invoice-record.scss',
 })

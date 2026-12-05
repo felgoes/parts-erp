@@ -17,10 +17,12 @@ class MarketplaceOrderCosts:
     seller_shipping_cost: Decimal
     sale_fee_known: bool
     shipping_cost_known: bool
+    financial_safe: bool = True
+    platform_gross: Decimal | None = None
 
     @property
     def complete(self) -> bool:
-        return self.sale_fee_known and self.shipping_cost_known
+        return self.sale_fee_known and self.shipping_cost_known and self.financial_safe
 
 
 @dataclass(frozen=True)
@@ -53,7 +55,10 @@ def _amount(value: Any) -> Decimal | None:
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value).replace(",", "."))
+        if isinstance(value, bool):
+            return None
+        amount = Decimal(str(value).replace(",", "."))
+        return amount if amount.is_finite() and amount >= ZERO else None
     except (InvalidOperation, ValueError):
         return None
 
@@ -61,9 +66,16 @@ def _amount(value: Any) -> Decimal | None:
 def _sale_fee(payload: dict[str, Any]) -> tuple[Decimal, bool]:
     items = payload.get("order_items")
     if isinstance(items, list) and items:
-        values = [_amount(item.get("sale_fee")) for item in items if isinstance(item, dict)]
-        if len(values) == len(items) and all(value is not None for value in values):
-            return sum((value for value in values if value is not None), ZERO), True
+        values = []
+        for item in items:
+            if not isinstance(item, dict):
+                break
+            fee, quantity = _amount(item.get("sale_fee")), _amount(item.get("quantity"))
+            if fee is None or quantity is None or quantity <= ZERO or quantity != quantity.to_integral_value():
+                break
+            values.append(fee * quantity)
+        if len(values) == len(items):
+            return sum(values, ZERO), True
 
     # Alguns pedidos antigos não repetem sale_fee por item, mas trazem a
     # tarifa consolidada no pagamento. O valor já inclui custo fixo e parcelamento.
@@ -72,10 +84,12 @@ def _sale_fee(payload: dict[str, Any]) -> tuple[Decimal, bool]:
         values = [
             _amount(payment.get("marketplace_fee"))
             for payment in payments
-            if isinstance(payment, dict)
+            if isinstance(payment, dict) and payment.get("status") == "approved"
         ]
         if values and all(value is not None for value in values):
-            return sum((value for value in values if value is not None), ZERO), True
+            total = sum((value for value in values if value is not None), ZERO)
+            if total > ZERO:
+                return total, True
     return ZERO, False
 
 
@@ -84,14 +98,37 @@ def marketplace_order_costs(
 ) -> MarketplaceOrderCosts:
     payload = order.payload if isinstance(order.payload, dict) else {}
     sale_fee, sale_fee_known = _sale_fee(payload)
-    shipment_cost = _amount(payload.get("_erp_seller_shipping_cost")) or ZERO
-    shipping_cost = shipment_cost / Decimal(max(1, shipment_order_count))
-    shipping_cost_known = bool(payload.get("_erp_shipping_cost_synced_at"))
+    shipment_cost = _amount(payload.get("_erp_seller_shipping_cost"))
+    shipping_cost = shipment_cost if shipment_cost is not None else ZERO
+    allocation = payload.get("_erp_shipping_order_ids")
+    single_order = not payload.get("pack_id") or allocation == [str(order.external_order_id)]
+    shipping_cost_known = bool(
+        payload.get("_erp_shipping_cost_synced_at") and shipment_cost is not None
+        and not payload.get("_erp_shipping_cost_error")
+        and shipment_order_count == 1 and single_order
+    )
+    payments = [p for p in (payload.get("payments") or []) if isinstance(p, dict)]
+    refunded = any(
+        p.get("status") in {"refunded", "charged_back", "in_mediation"}
+        or (_amount(p.get("transaction_amount_refunded")) or ZERO) > ZERO
+        for p in payments
+    )
+    platform_gross = _amount(payload.get("total_amount"))
+    payment_ids = [str(p.get("id")) for p in payments if p.get("id")]
+    financial_safe = (
+        len(payment_ids) == len(set(payment_ids))
+        and all(p.get("currency_id", "BRL") == "BRL" for p in payments)
+        and not refunded and payload.get("currency_id", "BRL") == "BRL"
+        and str(payload.get("status") or order.status) == "paid"
+        and not payload.get("_erp_financial_sync_error")
+    )
     return MarketplaceOrderCosts(
         sale_fee=sale_fee,
         seller_shipping_cost=shipping_cost,
         sale_fee_known=sale_fee_known,
         shipping_cost_known=shipping_cost_known,
+        financial_safe=financial_safe,
+        platform_gross=platform_gross,
     )
 
 
@@ -160,7 +197,9 @@ def invoice_revenue(
         marketplace_fee=fee,
         seller_shipping=shipping,
         net=gross - fee - shipping,
-        costs_complete=order_costs.complete,
+        costs_complete=(order_costs.complete and (
+            order_costs.platform_gross is None or order_costs.platform_gross == gross
+        )),
     )
 
 

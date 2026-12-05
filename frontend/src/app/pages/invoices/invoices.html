@@ -33,7 +33,7 @@
           <th scope="col">Origem</th>
           <th scope="col">Emissão</th>
           <th scope="col">Documentos</th>
-          <th scope="col" class="right">Total</th>
+          <th scope="col" class="right">Bruto / líquido</th>
           <th scope="col" aria-label="Ações"></th>
         </tr>
       </thead>
@@ -70,8 +70,9 @@
                 <span class="muted">—</span>
               }
             </td>
-            <td role="cell" class="right sale-list-total"><span class="record-label">Total</span>
+            <td role="cell" class="right sale-list-total"><span class="record-label">Bruto</span>
               <strong>{{ i.total | currency: 'BRL' }}</strong>
+              <small>Bruto · Líquido {{ i.financials?.net == null ? 'a confirmar' : (i.financials!.net | currency: 'BRL') }}</small>
             </td>
             <td role="cell" class="sale-list-actions record-wide right" [class.has-action]="i.status === 'draft' && canSell()">
               @if (i.status === 'draft' && canSell()) {

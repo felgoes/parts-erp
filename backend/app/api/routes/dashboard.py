@@ -27,6 +27,7 @@ from app.schemas.common import (
 )
 from app.schemas.dashboard import DashboardSalesPage
 from app.services.after_sale import after_sales_for_invoices
+from app.services.invoice_financials import attach_invoice_financials
 from app.services.invoice_tracking import attach_invoice_tracking
 from app.services.marketplace_costs import InvoiceRevenue, revenue_by_invoice, revenue_totals
 from app.services.shipping_status import pending_dispatch_filters
@@ -108,6 +109,7 @@ def _recent_sales(
         output = InvoiceOut.model_validate(invoice)
         output.after_sale = after_sales.get(invoice.id)
         recent_outputs.append(output)
+    attach_invoice_financials(db, recent_outputs)
     attach_invoice_tracking(db, recent_outputs)
     return DashboardSalesPage(
         items=recent_outputs,

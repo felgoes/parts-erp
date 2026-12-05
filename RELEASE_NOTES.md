@@ -1,5 +1,9 @@
 ## 5 de dezembro de 2026 — leitor integrado no Android
 
+## 05/12/2026 — Produto pela etiqueta Full
+
+O resultado do leitor aparece no topo, com produto, SKU e código Full. A ficha do produto mostra os códigos importados do Mercado Livre e permite atualizá-los, sem alterar o estoque. Histórico e comparação ficam recolhidos. [Commit implantado](https://github.com/felgoes/parts-erp/commit/9e124e7f52b7fe29b2b67863579f096a9bdf8ba5).
+
 - O APK 1.23 lê etiquetas dentro do aplicativo, em tela horizontal, com câmera traseira principal em 1× e foco automático, sem seletores de lente ou zoom. O resultado volta para a mesma tela do ERP. É necessário instalar a atualização do APK, assinada com a mesma chave do 1.22; versões antigas passam a pedir atualização em vez de abrir o navegador. A prévia web também ficou horizontal e prioriza a câmera principal. [Commit implantado · 51d1a0e](https://github.com/felgoes/parts-erp/commit/51d1a0e174733f2c15ef022fb60635b5e70c3ad8). Build Android, 3 testes nativos, 334 de backend, 108 de frontend, HML e saúde local/pública aprovados. Instalação e leitura física no aparelho ainda aguardam validação.
 
 ## 5 de dezembro de 2026 — teste de códigos de barras

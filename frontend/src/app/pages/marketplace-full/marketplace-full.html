@@ -1,4 +1,5 @@
 <app-page-header title="Mercado Livre Full">
+  <a class="secondary" routerLink="/barcode-test">Testar código de barras</a>
   @if (canEdit()) {
     <button class="secondary" [disabled]="syncing() || connected() !== true" (click)="sync()">
       {{ syncing() ? 'Solicitando…' : 'Sincronizar agora' }}

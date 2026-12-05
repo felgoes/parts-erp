@@ -34,6 +34,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.DashboardPage),
       },
       {
+        path: 'barcode-test',
+        loadComponent: () =>
+          import('./pages/barcode-test/barcode-test').then((m) => m.BarcodeTestPage),
+      },
+      {
         path: 'products/:id',
         loadComponent: () =>
           import('./pages/products/product-detail').then((m) => m.ProductDetailPage),

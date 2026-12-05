@@ -1,0 +1,157 @@
+<app-page-header title="Testar código de barras">
+  <a class="secondary" routerLink="/marketplace/full">Voltar ao Full</a>
+</app-page-header>
+<p class="intro">
+  Confira se a etiqueta impressa pode ser lida antes de separar seus produtos para o Full.
+</p>
+
+<div class="test-grid">
+  <section class="test-card" aria-labelledby="camera-heading">
+    <h2 id="camera-heading">Ler com a câmera</h2>
+    <p>
+      Use a câmera traseira do celular. Deixe todas as barras na imagem, com boa luz e sem reflexos.
+    </p>
+    <div class="preview" [class.active]="scanning()">
+      <video
+        #preview
+        autoplay
+        muted
+        playsinline
+        [hidden]="!scanning()"
+        aria-label="Prévia da câmera para ler a etiqueta"
+      ></video>
+      @if (!scanning()) {
+        <div class="camera-placeholder">
+          <svg viewBox="0 0 120 60" aria-hidden="true">
+            <path
+              d="M8 18V8h14M98 8h14v10M8 42v10h14M98 52h14V42M28 18v24M35 18v24M46 18v24M53 18v24M62 18v24M73 18v24M80 18v24M91 18v24"
+            />
+          </svg>
+          <span>Aponte para o código de barras</span>
+        </div>
+      }
+    </div>
+    <div class="actions">
+      @if (nativeApp) {
+        <button type="button" class="primary" (click)="openInBrowser()">
+          Usar câmera no navegador
+        </button>
+      } @else if (scanning()) {
+        <button type="button" class="secondary" (click)="stopCamera()">Parar câmera</button>
+      } @else {
+        <button type="button" class="primary" (click)="startCamera()">
+          {{ result() ? 'Ler próxima etiqueta' : 'Iniciar câmera' }}
+        </button>
+      }
+    </div>
+    @if (scanning()) {
+      <p role="status">Procurando um código… A câmera para ao concluir a leitura.</p>
+    }
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    @if (nativeApp) {
+      <p>
+        No aplicativo, a leitura pela câmera abre no navegador do celular. Entre no ERP por lá, se
+        solicitado.
+      </p>
+    }
+    <small>Code 128, Code 39/93, EAN, UPC, ITF e Codabar.</small>
+  </section>
+
+  <div class="input-column">
+    <section class="test-card" aria-labelledby="reader-heading">
+      <h2 id="reader-heading">Leitor USB/Bluetooth ou digitação</h2>
+      <p>Toque no campo, leia a etiqueta com seu leitor e pressione Enter.</p>
+      <form (ngSubmit)="submitInput()">
+        <label for="barcode-input">Código recebido</label>
+        <input
+          #codeInput
+          id="barcode-input"
+          name="code"
+          [ngModel]="input()"
+          (ngModelChange)="input.set($event)"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Aguardando o leitor…"
+        />
+        <button class="secondary" type="submit" [disabled]="!input().trim()">
+          Conferir código
+        </button>
+      </form>
+      <small>Uma entrada digitada confere o texto, mas não testa a impressão da etiqueta.</small>
+    </section>
+    <section class="test-card compare">
+      <label for="expected-code">Código esperado <span>(opcional)</span></label>
+      <input
+        id="expected-code"
+        [ngModel]="expected()"
+        (ngModelChange)="expected.set($event)"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="Texto que deve estar na etiqueta"
+      />
+      <small>Compara exatamente o conteúdo, inclusive os zeros à esquerda.</small>
+    </section>
+  </div>
+</div>
+
+<section
+  class="test-card result"
+  aria-live="polite"
+  aria-atomic="true"
+  aria-labelledby="result-heading"
+>
+  <div class="result-heading">
+    <h2 id="result-heading">Último teste</h2>
+    @if (readings().length) {
+      <button type="button" class="secondary" (click)="clear()">Limpar testes</button>
+    }
+  </div>
+  @if (result(); as reading) {
+    <strong class="result-status">{{
+      reading.source === 'camera'
+        ? 'Etiqueta lida pela câmera'
+        : 'Código recebido pelo campo de entrada'
+    }}</strong>
+    <code class="code-result">{{ reading.text }}</code>
+    <p class="result-meta">
+      {{ reading.source === 'camera' ? reading.format : 'Leitor externo ou digitação' }} ·
+      {{ reading.text.length }} caracteres
+    </p>
+    @if (matches() !== null) {
+      <p class="comparison" [class.mismatch]="!matches()">
+        {{
+          matches()
+            ? 'Confere com o código esperado.'
+            : 'Diferente do código esperado. Confira a etiqueta.'
+        }}
+      </p>
+    }
+  } @else {
+    <p>Inicie a câmera ou use o campo do leitor para testar sua primeira etiqueta.</p>
+  }
+  <small
+    >Este teste não altera estoque ou envios. A leitura não confirma a aceitação da etiqueta pelo
+    Mercado Livre Full.</small
+  >
+</section>
+
+@if (readings().length > 1) {
+  <section class="test-card history" aria-labelledby="history-heading">
+    <h2 id="history-heading">Últimos testes desta tela</h2>
+    <p>Até 10 leituras, mantidas somente enquanto esta tela estiver aberta.</p>
+    <ol>
+      @for (reading of readings(); track $index) {
+        <li>
+          <code>{{ reading.text }}</code
+          ><small>{{
+            reading.source === 'camera' ? 'Câmera · ' + reading.format : 'Campo de entrada'
+          }}</small>
+        </li>
+      }
+    </ol>
+  </section>
+}

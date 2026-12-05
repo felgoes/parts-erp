@@ -18,6 +18,7 @@ describe('sidebar navigation', () => {
     ]);
     expect(sections[1].items.map((item) => item.path)).toEqual([
       '/products',
+      '/barcode-test',
       '/marketplace/full',
       '/purchases',
     ]);

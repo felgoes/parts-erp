@@ -24,6 +24,7 @@ const PAGE_ROLES: Record<string, UserRole[]> = {
   dashboard: ['admin', 'manager', 'operator', 'stock', 'finance', 'viewer'],
   monitoring: ['admin', 'manager', 'viewer'],
   notifications: ['admin', 'manager', 'operator', 'stock', 'finance', 'viewer'],
+  'barcode-test': ['admin', 'manager', 'operator', 'stock', 'finance', 'viewer'],
   products: ['admin', 'manager', 'operator', 'stock', 'finance', 'viewer'],
   purchases: ['admin', 'manager', 'stock', 'finance', 'viewer'],
   'market-studies': ['admin', 'manager', 'finance', 'viewer'],

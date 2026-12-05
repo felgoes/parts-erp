@@ -1,3 +1,7 @@
+## 05/12/2026 — Bruto, descontos e líquido nas vendas
+
+O registro de venda ganhou a composição de valores: bruto, tarifas, frete do vendedor, total descontado e líquido. Listagem e Visão geral exibem bruto e líquido. Valores incompletos ou que exigem conciliação aparecem como “A confirmar”; líquido e dinheiro liberado têm indicações distintas. A consulta pode ser atualizada na própria venda. [Commit implantado](https://github.com/felgoes/parts-erp/commit/ef9ec106ba0577696afc16c585ccdfad6af5926b). Testes, HML em desktop/celular, conferência de composições e totais e verificações locais/públicas aprovados.
+
 ## 5 de dezembro de 2026 — leitor integrado no Android
 
 ## 05/12/2026 — Produto pela etiqueta Full

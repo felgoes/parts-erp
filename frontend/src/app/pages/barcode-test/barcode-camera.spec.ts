@@ -7,7 +7,7 @@ import {
   RGBLuminanceSource,
   Result,
 } from '@zxing/library';
-import { BarcodeCamera, cameraError } from './barcode-camera';
+import { BarcodeCamera, cameraError, preferredBackCamera } from './barcode-camera';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -28,6 +28,21 @@ function mockMedia(getUserMedia: ReturnType<typeof vi.fn>) {
 }
 
 describe('barcode camera', () => {
+  it('chooses the main back camera instead of ultrawide, panorama or telephoto', () => {
+    const devices = [
+      'Ultra Wide Back Camera',
+      'Back Telephoto Camera',
+      'Back Camera',
+      'Front Camera',
+    ].map(
+      (label, index) => ({ label, kind: 'videoinput', deviceId: String(index) }) as MediaDeviceInfo,
+    );
+    expect(preferredBackCamera(devices)?.deviceId).toBe('2');
+    expect(
+      preferredBackCamera(devices.filter((device) => device.deviceId !== '2')),
+    ).toBeUndefined();
+  });
+
   it('decodes a real Code 128 fixture preserving leading zeros and letters', () => {
     // Independent fixture: ReportLab Code128("001234FULL").decomposed, including checksum.
     const pattern = 'BaAbCbBaBbBbAaBbCbAcAaBcAaDaCaAcBcAaBaCaCaAcBaCaAcBaCaCaCaBaBcCaAaB';

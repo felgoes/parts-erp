@@ -5,14 +5,15 @@ import {
   OnDestroy,
   ViewChild,
   computed,
+  inject,
   signal,
 } from '@angular/core';
-import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PageHeader } from '../../shared/page-header';
 import { BarcodeCamera, BarcodeReading, cameraError } from './barcode-camera';
+import { NATIVE_BARCODE_SCANNER } from './native-barcode-scanner';
 
 type TestReading = BarcodeReading & { source: 'camera' | 'input' };
 
@@ -26,8 +27,11 @@ export class BarcodeTestPage implements OnDestroy {
   @ViewChild('preview', { static: true }) preview!: ElementRef<HTMLVideoElement>;
   @ViewChild('codeInput', { static: true }) codeInput!: ElementRef<HTMLInputElement>;
   private readonly camera = new BarcodeCamera();
+  private readonly nativeScanner = inject(NATIVE_BARCODE_SCANNER);
   private attempt = 0;
+  private nativeScanning = false;
   readonly nativeApp = Capacitor.isNativePlatform();
+  readonly nativeReady = Capacitor.isPluginAvailable('BarcodeScanner');
   readonly scanning = signal(false);
   readonly error = signal('');
   readonly expected = signal('');
@@ -42,35 +46,50 @@ export class BarcodeTestPage implements OnDestroy {
     this.stopCamera();
     const attempt = this.attempt;
     this.error.set('');
+    if (this.nativeApp && !this.nativeReady) {
+      this.error.set('Atualize o aplicativo para a versão 1.23 para usar o leitor integrado.');
+      return;
+    }
     this.scanning.set(true);
     try {
-      await this.camera.start(this.preview.nativeElement, (reading) => {
-        if (attempt !== this.attempt) return;
-        this.scanning.set(false);
-        this.addReading({ ...reading, source: 'camera' });
-      });
+      if (this.nativeApp) {
+        this.nativeScanning = true;
+        const reading = await this.nativeScanner.scan();
+        if (attempt === this.attempt && !reading.cancelled) {
+          this.addReading({ text: reading.text, format: reading.format, source: 'camera' });
+        }
+      } else {
+        await this.camera.start(this.preview.nativeElement, (reading) => {
+          if (attempt !== this.attempt) return;
+          this.scanning.set(false);
+          this.addReading({ ...reading, source: 'camera' });
+        });
+      }
     } catch (error) {
       if (attempt !== this.attempt) return;
-      this.scanning.set(false);
-      this.error.set(cameraError(error));
-    }
-  }
-
-  async openInBrowser(): Promise<void> {
-    this.stopCamera();
-    this.error.set('');
-    try {
-      await Browser.open({ url: new URL('/barcode-test', window.location.origin).href });
-    } catch {
+      const message = error instanceof Error ? error.message : '';
       this.error.set(
-        'Não foi possível abrir o navegador. Abra o ERP no navegador do celular e escolha Testar código de barras no Menu.',
+        this.nativeApp
+          ? message ||
+              'Não foi possível abrir a câmera no aplicativo. Confira a permissão de câmera e tente novamente.'
+          : cameraError(error),
       );
+      this.scanning.set(false);
+    } finally {
+      if (attempt === this.attempt && this.nativeApp) {
+        this.nativeScanning = false;
+        this.scanning.set(false);
+      }
     }
   }
 
   stopCamera(): void {
     this.attempt++;
     this.camera.stop();
+    if (this.nativeScanning) {
+      this.nativeScanning = false;
+      void this.nativeScanner.cancel().catch(() => {});
+    }
     this.scanning.set(false);
   }
 
@@ -102,7 +121,8 @@ export class BarcodeTestPage implements OnDestroy {
 
   @HostListener('document:visibilitychange')
   onVisibilityChange(): void {
-    if (document.hidden) this.stopCamera();
+    // The native activity temporarily covers the WebView while scanning.
+    if (document.hidden && !this.nativeScanning) this.stopCamera();
   }
 
   @HostListener('window:pagehide')

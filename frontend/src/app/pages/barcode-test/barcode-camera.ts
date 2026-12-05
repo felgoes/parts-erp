@@ -20,12 +20,13 @@ export class BarcodeCamera {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('CameraUnavailable');
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
+    let stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
         facingMode: { ideal: 'environment' },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        aspectRatio: { ideal: 16 / 9 },
       },
     });
     if (generation !== this.generation) {
@@ -34,6 +35,61 @@ export class BarcodeCamera {
     }
     this.stream = stream;
     this.video = video;
+    // Permission exposes device labels. Prefer the main rear camera, excluding ultrawide/telephoto.
+    try {
+      const device = preferredBackCamera(await navigator.mediaDevices.enumerateDevices());
+      if (generation !== this.generation) return;
+      if (device && device.deviceId !== stream.getVideoTracks()[0]?.getSettings().deviceId) {
+        stream.getTracks().forEach((track) => track.stop());
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              deviceId: { exact: device.deviceId },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+            },
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+            },
+          });
+        }
+        if (generation !== this.generation) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        this.stream = stream;
+      }
+    } catch (error) {
+      if (stream.getVideoTracks().some((track) => track.readyState === 'ended')) {
+        if (generation === this.generation) this.stop();
+        throw error;
+      }
+      // Enumeration can be unavailable while the original capture remains usable.
+    }
+    if (generation !== this.generation) return;
+    const track = stream.getVideoTracks()[0];
+    const capabilities = track?.getCapabilities?.() as
+      | (MediaTrackCapabilities & { focusMode?: string[]; zoom?: { min: number; max: number } })
+      | undefined;
+    const automatic: Record<string, unknown> = {};
+    if (capabilities?.focusMode?.includes('continuous')) automatic['focusMode'] = 'continuous';
+    if (capabilities?.zoom)
+      automatic['zoom'] = Math.min(capabilities.zoom.max, Math.max(1, capabilities.zoom.min));
+    if (Object.keys(automatic).length) {
+      try {
+        await track.applyConstraints({ advanced: [automatic as MediaTrackConstraintSet] });
+      } catch {
+        /* A device can advertise controls it does not implement; keep scanning. */
+      }
+    }
+    if (generation !== this.generation) return;
     const formats = [
       BarcodeFormat.CODE_128,
       BarcodeFormat.CODE_39,
@@ -46,7 +102,10 @@ export class BarcodeCamera {
       BarcodeFormat.CODABAR,
     ];
     const reader = new BrowserMultiFormatReader(
-      new Map([[DecodeHintType.POSSIBLE_FORMATS, formats]]),
+      new Map<import('@zxing/library').DecodeHintType, unknown>([
+        [DecodeHintType.POSSIBLE_FORMATS, formats],
+        [DecodeHintType.TRY_HARDER, true],
+      ]),
       {
         delayBetweenScanAttempts: 150,
       },
@@ -89,4 +148,17 @@ export function cameraError(error: unknown): string {
     return 'Não foi possível abrir a câmera. Feche outros apps que estejam usando a câmera e tente novamente.';
   }
   return 'Não foi possível iniciar a câmera neste dispositivo. Abra o ERP por HTTPS em um navegador com câmera, ou use um leitor USB/Bluetooth.';
+}
+
+export function preferredBackCamera(devices: MediaDeviceInfo[]): MediaDeviceInfo | undefined {
+  const back = devices.filter(
+    (device) =>
+      device.kind === 'videoinput' &&
+      /back|rear|traseir|environment/i.test(device.label) &&
+      !/ultra|panoram|telephoto|telefoto|macro|depth/i.test(device.label),
+  );
+  return (
+    back.find((device) => /main|principal|camera 0|back camera$|wide camera/i.test(device.label)) ||
+    back[0]
+  );
 }

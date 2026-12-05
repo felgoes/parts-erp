@@ -7,20 +7,23 @@
 
 <div class="test-grid">
   <section class="test-card" aria-labelledby="camera-heading">
-    <h2 id="camera-heading">Ler com a câmera</h2>
-    <p>
-      Use a câmera traseira do celular. Deixe todas as barras na imagem, com boa luz e sem reflexos.
-    </p>
-    <div class="preview" [class.active]="scanning()">
+    <h2 id="camera-heading">Ler etiqueta</h2>
+    <p>Centralize o código na horizontal. O foco é automático.</p>
+    @if (nativeApp && !nativeReady) {
+      <p class="error" role="status">
+        Instale a atualização 1.23 do aplicativo para usar a câmera aqui dentro.
+      </p>
+    }
+    <div class="preview" [class.active]="scanning() && !nativeApp">
       <video
         #preview
         autoplay
         muted
         playsinline
-        [hidden]="!scanning()"
+        [hidden]="!scanning() || nativeApp"
         aria-label="Prévia da câmera para ler a etiqueta"
       ></video>
-      @if (!scanning()) {
+      @if (!scanning() || nativeApp) {
         <div class="camera-placeholder">
           <svg viewBox="0 0 120 60" aria-hidden="true">
             <path
@@ -32,29 +35,21 @@
       }
     </div>
     <div class="actions">
-      @if (nativeApp) {
-        <button type="button" class="primary" (click)="openInBrowser()">
-          Usar câmera no navegador
-        </button>
-      } @else if (scanning()) {
-        <button type="button" class="secondary" (click)="stopCamera()">Parar câmera</button>
+      @if (scanning()) {
+        <button type="button" class="secondary" (click)="stopCamera()">Cancelar leitura</button>
       } @else {
         <button type="button" class="primary" (click)="startCamera()">
-          {{ result() ? 'Ler próxima etiqueta' : 'Iniciar câmera' }}
+          {{ result() ? 'Ler próxima etiqueta' : 'Ler etiqueta' }}
         </button>
       }
     </div>
     @if (scanning()) {
-      <p role="status">Procurando um código… A câmera para ao concluir a leitura.</p>
+      <p role="status">
+        {{ nativeApp ? 'Leitor aberto no aplicativo…' : 'Procurando um código…' }}
+      </p>
     }
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
-    }
-    @if (nativeApp) {
-      <p>
-        No aplicativo, a leitura pela câmera abre no navegador do celular. Entre no ERP por lá, se
-        solicitado.
-      </p>
     }
     <small>Code 128, Code 39/93, EAN, UPC, ITF e Codabar.</small>
   </section>

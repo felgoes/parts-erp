@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BiometricLoginPlugin.class);
         registerPlugin(PushNotificationsPlugin.class);
         registerPlugin(DocumentOpenerPlugin.class);
+        registerPlugin(BarcodeScannerPlugin.class);
         super.onCreate(savedInstanceState);
         PartsFirebaseMessagingService.createNotificationChannels(this);
         if (bridge != null && bridge.getWebView() != null) {

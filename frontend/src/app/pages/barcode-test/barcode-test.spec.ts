@@ -1,37 +1,91 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Browser } from '@capacitor/browser';
+import { NATIVE_BARCODE_SCANNER } from './native-barcode-scanner';
 import { Capacitor } from '@capacitor/core';
 import { BarcodeTestPage } from './barcode-test';
 
-vi.mock('@capacitor/browser', () => ({ Browser: { open: vi.fn().mockResolvedValue(undefined) } }));
+const nativeScanner = { scan: vi.fn(), cancel: vi.fn().mockResolvedValue(undefined) };
 
 describe('barcode test page', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
 
-  it('offers the camera in the phone browser for the installed app', async () => {
+  it('reads inside the app, preserves zeros and tolerates the native activity covering the WebView', async () => {
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
-    const open = vi.mocked(Browser.open).mockResolvedValue();
+    vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
+    let finish!: (value: { text: string; format: string }) => void;
+    vi.mocked(nativeScanner.scan).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Usar câmera no navegador');
-    await fixture.componentInstance.openInBrowser();
-    expect(open).toHaveBeenCalledExactlyOnceWith({
-      url: new URL('/barcode-test', window.location.origin).href,
-    });
+    const page = fixture.componentInstance;
+    const reading = page.startCamera();
+    page.onVisibilityChange();
+    expect(nativeScanner.cancel).not.toHaveBeenCalled();
+    finish({ text: '001234FULL', format: 'CODE_128' });
+    await reading;
+    fixture.detectChanges();
+    expect(page.result()?.text).toBe('001234FULL');
+    expect(page.result()?.source).toBe('camera');
+    expect(page.scanning()).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Usar câmera no navegador');
     fixture.destroy();
+  });
+
+  it('requires the updated APK instead of opening a browser on an old installation', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(false);
+    await TestBed.configureTestingModule({
+      imports: [BarcodeTestPage],
+      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(BarcodeTestPage);
+    fixture.detectChanges();
+    await fixture.componentInstance.startCamera();
+    expect(fixture.componentInstance.error()).toContain('1.23');
+    expect(nativeScanner.scan).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('cancels the native camera when leaving and ignores a late result', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(true);
+    let finish!: (value: { text: string; format: string }) => void;
+    vi.mocked(nativeScanner.scan).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await TestBed.configureTestingModule({
+      imports: [BarcodeTestPage],
+      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(BarcodeTestPage);
+    fixture.detectChanges();
+    const reading = fixture.componentInstance.startCamera();
+    fixture.destroy();
+    finish({ text: 'late', format: 'CODE_128' });
+    await reading;
+    expect(nativeScanner.cancel).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.result()).toBeUndefined();
   });
 
   it('accepts a wedge reader submit, compares exact text, clears and keeps focus for the next scan', async () => {
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();

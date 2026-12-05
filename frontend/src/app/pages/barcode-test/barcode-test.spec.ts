@@ -1,3 +1,5 @@
+import { of, Subject } from 'rxjs';
+import { ProductsApi, FullCodeMatch } from '../../core/api/products-api';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,12 +7,14 @@ import { NATIVE_BARCODE_SCANNER } from './native-barcode-scanner';
 import { Capacitor } from '@capacitor/core';
 import { BarcodeTestPage } from './barcode-test';
 
+const productsApi = { lookupFullCode: vi.fn(() => of<FullCodeMatch>({ status: 'not_found', products: [] })) };
 const nativeScanner = { scan: vi.fn(), cancel: vi.fn().mockResolvedValue(undefined) };
 
 describe('barcode test page', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
+    productsApi.lookupFullCode.mockImplementation(() => of<FullCodeMatch>({ status: 'not_found', products: [] }));
   });
 
   it('reads inside the app, preserves zeros and tolerates the native activity covering the WebView', async () => {
@@ -25,7 +29,7 @@ describe('barcode test page', () => {
     );
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+      providers: [{ provide: ProductsApi, useValue: productsApi }, provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();
@@ -48,7 +52,7 @@ describe('barcode test page', () => {
     vi.spyOn(Capacitor, 'isPluginAvailable').mockReturnValue(false);
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+      providers: [{ provide: ProductsApi, useValue: productsApi }, provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();
@@ -70,7 +74,7 @@ describe('barcode test page', () => {
     );
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+      providers: [{ provide: ProductsApi, useValue: productsApi }, provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();
@@ -85,7 +89,7 @@ describe('barcode test page', () => {
   it('accepts a wedge reader submit, compares exact text, clears and keeps focus for the next scan', async () => {
     await TestBed.configureTestingModule({
       imports: [BarcodeTestPage],
-      providers: [provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+      providers: [{ provide: ProductsApi, useValue: productsApi }, provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
     }).compileComponents();
     const fixture = TestBed.createComponent(BarcodeTestPage);
     fixture.detectChanges();
@@ -112,4 +116,31 @@ describe('barcode test page', () => {
     expect(element.querySelector('.code-result')).toBeNull();
     fixture.destroy();
   });
+  it('identifies in the first card, reveals the result and ignores an older lookup', async () => {
+    const first = new Subject<FullCodeMatch>();
+    const second = new Subject<FullCodeMatch>();
+    productsApi.lookupFullCode.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    await TestBed.configureTestingModule({
+      imports: [BarcodeTestPage],
+      providers: [{ provide: ProductsApi, useValue: productsApi }, provideRouter([]), { provide: NATIVE_BARCODE_SCANNER, useValue: nativeScanner }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(BarcodeTestPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const panel = fixture.nativeElement.querySelector('.result');
+    panel.scrollIntoView = vi.fn();
+    page.input.set('OLD'); page.submitInput();
+    page.input.set('001FULL'); page.submitInput();
+    first.next({ status: 'found', products: [{ id: 'old', name: 'Errado', sku: 'OLD', active: true, image: null }] });
+    second.next({ status: 'found', products: [{ id: 'new', name: 'Sensor QA', sku: 'QA-SENSOR', active: true, image: null }] });
+    fixture.detectChanges();
+    expect(page.identification()?.products[0].id).toBe('new');
+    expect(fixture.nativeElement.querySelector('.identified-product').textContent).toContain('Sensor QA');
+    expect(fixture.nativeElement.querySelector('section')).toBe(panel);
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    expect(panel.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+    expect(productsApi.lookupFullCode).toHaveBeenLastCalledWith('001FULL');
+    fixture.destroy();
+  });
+
 });

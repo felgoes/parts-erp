@@ -54,6 +54,9 @@ class Product(TimestampMixin, Base):
     warranty: Mapped[str | None] = mapped_column(String(160))
     origin: Mapped[str | None] = mapped_column(String(80))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    full_codes: Mapped[list["ProductFullCode"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", order_by="ProductFullCode.code"
+    )
     listings: Mapped[list["ProductMarketplaceListing"]] = relationship(
         cascade="all, delete-orphan", back_populates="product", lazy="selectin"
     )

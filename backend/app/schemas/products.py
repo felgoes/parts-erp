@@ -61,7 +61,15 @@ class ProductUpdate(BaseModel):
     active: bool | None = None
 
 
+class ProductFullCodeOut(ORMModel):
+    code: str
+    item_id: str
+    variation_id: str | None = None
+    synced_at: datetime
+
+
 class ProductOut(ORMModel):
+    full_codes: list[ProductFullCodeOut] = Field(default_factory=list)
     id: str
     sku: str
     name: str

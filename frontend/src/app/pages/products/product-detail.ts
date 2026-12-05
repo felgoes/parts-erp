@@ -7,11 +7,12 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ProductDetail, StockMovement } from '../../core/models';
 import { canAdjustStock, canManageCatalog, canReadCosts } from '../../core/user-access';
+import { ProductFullCodes } from './product-full-codes';
 import { PageHeader } from '../../shared/page-header';
 
 @Component({
   selector: 'app-product-detail',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, PageHeader],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, PageHeader, ProductFullCodes],
   templateUrl: './product-detail.html',
   styleUrl: './product-detail.scss',
 })

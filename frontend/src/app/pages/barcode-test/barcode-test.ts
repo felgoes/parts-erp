@@ -8,6 +8,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { ProductsApi, FullCodeMatch } from '../../core/api/products-api';
 import { Capacitor } from '@capacitor/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -26,6 +28,13 @@ type TestReading = BarcodeReading & { source: 'camera' | 'input' };
 export class BarcodeTestPage implements OnDestroy {
   @ViewChild('preview', { static: true }) preview!: ElementRef<HTMLVideoElement>;
   @ViewChild('codeInput', { static: true }) codeInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('resultPanel', { static: true }) resultPanel!: ElementRef<HTMLElement>;
+  private readonly api = inject(ProductsApi);
+  private lookup?: Subscription;
+  private revealTimer?: ReturnType<typeof setTimeout>;
+  readonly identification = signal<FullCodeMatch | null>(null);
+  readonly lookingUp = signal(false);
+  readonly lookupError = signal('');
   private readonly camera = new BarcodeCamera();
   private readonly nativeScanner = inject(NATIVE_BARCODE_SCANNER);
   private attempt = 0;
@@ -104,12 +113,17 @@ export class BarcodeTestPage implements OnDestroy {
       source: 'input',
     });
     this.input.set('');
-    this.codeInput.nativeElement.focus();
+    this.codeInput.nativeElement.blur();
   }
 
   clear(): void {
+    clearTimeout(this.revealTimer);
     this.stopCamera();
     this.error.set('');
+    this.lookup?.unsubscribe();
+    this.identification.set(null);
+    this.lookingUp.set(false);
+    this.lookupError.set('');
     this.readings.set([]);
     this.input.set('');
     this.codeInput.nativeElement.focus();
@@ -117,6 +131,27 @@ export class BarcodeTestPage implements OnDestroy {
 
   private addReading(reading: TestReading): void {
     this.readings.update((items) => [reading, ...items].slice(0, 10));
+    this.identify();
+    clearTimeout(this.revealTimer);
+    this.revealTimer = setTimeout(() => {
+      this.resultPanel.nativeElement.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }, 200);
+  }
+
+  identify(): void {
+    this.lookup?.unsubscribe();
+    this.identification.set(null);
+    this.lookupError.set('');
+    const code = this.result()?.text;
+    if (!code) return;
+    this.lookingUp.set(true);
+    this.lookup = this.api.lookupFullCode(code).subscribe({
+      next: (match) => { this.identification.set(match); this.lookingUp.set(false); },
+      error: () => {
+        this.lookingUp.set(false);
+        this.lookupError.set('Não foi possível identificar o produto. Confira a conexão.');
+      },
+    });
   }
 
   @HostListener('document:visibilitychange')
@@ -127,6 +162,8 @@ export class BarcodeTestPage implements OnDestroy {
 
   @HostListener('window:pagehide')
   ngOnDestroy(): void {
+    this.lookup?.unsubscribe();
+    clearTimeout(this.revealTimer);
     this.stopCamera();
   }
 }

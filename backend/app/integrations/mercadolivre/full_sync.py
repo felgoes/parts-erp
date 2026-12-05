@@ -15,22 +15,35 @@ from app.models import FullInventory, FullOperation, FullShipment, FullShipmentI
 logger = logging.getLogger(__name__)
 
 
-def iter_seller_inventory_links(client: MercadoLivreClient, seller_id: str):
+def iter_seller_inventory_links(client: MercadoLivreClient, seller_id: str, *, strict: bool = False):
     # The seller item scan includes paused offers so known Full stock remains visible.
-    offset = 0
-    while offset < 1000:
-        query = urlencode({"search_type": "scan", "limit": 50, "offset": offset})
+    scroll_id = None
+    seen_items = set()
+    while True:
+        params = {"search_type": "scan", "limit": 50}
+        if scroll_id:
+            params["scroll_id"] = scroll_id
+        query = urlencode(params)
         data = client.get(f"/users/{seller_id}/items/search?{query}")
+        if strict and data is not None and not isinstance(data, dict):
+            raise ValueError("Resposta de catálogo inválida")
         item_ids = data.get("results", []) if isinstance(data, dict) else []
         if not item_ids:
             return
         for item_id in item_ids:
+            if str(item_id) in seen_items:
+                raise ValueError("Paginação repetiu um anúncio Full")
+            seen_items.add(str(item_id))
             try:
                 item = client.get(f"/items/{item_id}")
             except MercadoLivreError:
+                if strict:
+                    raise
                 logger.info("Full item detail unavailable item_id=%s", item_id)
                 continue
             if not isinstance(item, dict):
+                if strict:
+                    raise ValueError("Resposta de anúncio inválida")
                 continue
             base = {
                 "item_id": str(item_id),
@@ -44,7 +57,7 @@ def iter_seller_inventory_links(client: MercadoLivreClient, seller_id: str):
                 yield str(inventory_id), {
                     **base,
                     "variation_id": None,
-                    "sku": _seller_sku(item.get("seller_custom_field"), item.get("attributes")),
+                    "sku": _seller_sku(item.get("seller_sku") or item.get("seller_custom_field"), item.get("attributes")),
                 }
             for variation in item.get("variations") or []:
                 inventory_id = variation.get("inventory_id")
@@ -53,12 +66,14 @@ def iter_seller_inventory_links(client: MercadoLivreClient, seller_id: str):
                         **base,
                         "variation_id": str(variation.get("id")) if variation.get("id") else None,
                         "sku": _seller_sku(
-                            variation.get("seller_custom_field"), variation.get("attributes")
+                            variation.get("seller_sku") or variation.get("seller_custom_field"), variation.get("attributes")
                         ),
                     }
         if len(item_ids) < 50:
             return
-        offset += len(item_ids)
+        scroll_id = data.get("scroll_id")
+        if not scroll_id:
+            raise ValueError("Paginação incompleta de anúncios Full")
 
 
 def _seller_sku(custom_field: Any, attributes: Any) -> str | None:
@@ -293,6 +308,9 @@ def sync_full_account(
                 db.add(inventory)
                 db.flush()
             inventory.links = links
+            from app.services.product_full_codes import store_inventory_codes
+
+            store_inventory_codes(db, account.id, inventory_id, links)
             try:
                 refresh_full_stock(client, inventory)
                 counts["inventories"] += 1

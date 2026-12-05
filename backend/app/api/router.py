@@ -22,6 +22,7 @@ from app.api.routes import (
     market_studies,
     payables,
     products,
+    product_full_codes,
     purchases,
     purchases_list,
     push,
@@ -47,6 +48,7 @@ api_router.include_router(dashboard.router)
 api_router.include_router(dashboard_marketplace_refresh.router)
 api_router.include_router(finance.router)
 api_router.include_router(fleet.router)
+api_router.include_router(product_full_codes.router)
 api_router.include_router(products.router)
 api_router.include_router(purchases.router)
 api_router.include_router(purchases_list.router)

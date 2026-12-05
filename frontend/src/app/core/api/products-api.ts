@@ -51,6 +51,16 @@ export class ProductsApi {
     if (stockType) params = params.set('stock_type', stockType);
     return this.http.get<Product[]>(`${this.base}/products`, { params });
   }
+  lookupFullCode(code: string): Observable<FullCodeMatch> {
+    return this.http.get<FullCodeMatch>(`${this.base}/products/full-codes/lookup`, {
+      params: new HttpParams().set('code', code),
+    });
+  }
+  syncFullCodes(): Observable<{ codes: number; links: number; unmatched: number; ambiguous: number }> {
+    return this.http.post<{ codes: number; links: number; unmatched: number; ambiguous: number }>(
+      `${this.base}/products/full-codes/sync`, {},
+    );
+  }
   productMovements(id: string): Observable<import('../models').StockMovement[]> {
     return this.http.get<import('../models').StockMovement[]>(
       `${this.base}/products/${id}/movements`,
@@ -114,4 +124,9 @@ export class ProductsApi {
       reason,
     });
   }
+}
+
+export interface FullCodeMatch {
+  status: 'found' | 'not_found' | 'ambiguous';
+  products: { id: string; name: string; sku: string; active: boolean; image: string | null }[];
 }

@@ -5,8 +5,81 @@
   Confira se a etiqueta impressa pode ser lida antes de separar seus produtos para o Full.
 </p>
 
+<section
+  #resultPanel
+  class="test-card result"
+  [hidden]="!result()"
+  tabindex="-1"
+  aria-live="polite"
+  aria-atomic="true"
+  aria-labelledby="result-heading"
+>
+  <div class="result-heading">
+    <h2 id="result-heading">Resultado da leitura</h2>
+    @if (readings().length) {
+      <button type="button" class="secondary" (click)="clear()">Limpar testes</button>
+    }
+  </div>
+  @if (result(); as reading) {
+    @if (lookingUp()) {
+      <p role="status">Identificando produto…</p>
+    } @else if (lookupError()) {
+      <p class="error">{{ lookupError() }}</p>
+      <button class="secondary" type="button" (click)="identify()">Tentar identificar novamente</button>
+    } @else if (identification(); as match) {
+      @if (match.status === 'found') {
+        @for (product of match.products; track product.id) {
+          <div class="identified-product">
+            @if (product.image) { <img [src]="product.image" alt="" /> }
+            <div><small>Produto identificado · Full</small><h3>{{ product.name }}</h3>
+              <p>SKU <strong>{{ product.sku }}</strong>{{ product.active ? '' : ' · Inativo' }}</p>
+              <a [routerLink]="['/products', product.id]">Ver ficha do produto</a>
+            </div>
+          </div>
+        }
+      } @else if (match.status === 'ambiguous') {
+        <strong class="error">Este código está vinculado a mais de um produto.</strong>
+        <p>Confira os vínculos no Mercado Livre antes de separar a peça.</p>
+        @for (product of match.products; track product.id) {
+          <p><a [routerLink]="['/products', product.id]">{{ product.name }} · {{ product.sku }}</a></p>
+        }
+      } @else {
+        <strong>Produto não encontrado para este código Full.</strong>
+        <p>Confira a etiqueta ou atualize os códigos na ficha do produto.</p>
+      }
+    }
+    <strong class="result-status">{{
+      reading.source === 'camera'
+        ? 'Etiqueta lida pela câmera'
+        : 'Código recebido pelo campo de entrada'
+    }}</strong>
+    <code class="code-result">{{ reading.text }}</code>
+    <p class="result-meta">
+      {{ reading.source === 'camera' ? reading.format : 'Leitor externo ou digitação' }} ·
+      {{ reading.text.length }} caracteres
+    </p>
+    @if (matches() !== null) {
+      <p class="comparison" [class.mismatch]="!matches()">
+        {{
+          matches()
+            ? 'Confere com o código esperado.'
+            : 'Diferente do código esperado. Confira a etiqueta.'
+        }}
+      </p>
+    }
+  } @else {
+    <p>Inicie a câmera ou use o campo do leitor para testar sua primeira etiqueta.</p>
+  }
+  <button type="button" class="primary next-reading" (click)="startCamera()" [disabled]="scanning()">Ler próxima etiqueta</button>
+  <small
+    >Este teste não altera estoque ou envios. A leitura não confirma a aceitação da etiqueta pelo
+    Mercado Livre Full.</small
+  >
+</section>
+
+
 <div class="test-grid">
-  <section class="test-card" aria-labelledby="camera-heading">
+  <section class="test-card" [hidden]="!!result() && !scanning() && !error()" aria-labelledby="camera-heading">
     <h2 id="camera-heading">Ler etiqueta</h2>
     <p>Centralize o código na horizontal. O foco é automático.</p>
     @if (nativeApp && !nativeReady) {
@@ -14,7 +87,7 @@
         Instale a atualização 1.23 do aplicativo para usar a câmera aqui dentro.
       </p>
     }
-    <div class="preview" [class.active]="scanning() && !nativeApp">
+    <div [hidden]="!!result() && !scanning()" class="preview" [class.active]="scanning() && !nativeApp">
       <video
         #preview
         autoplay
@@ -34,7 +107,7 @@
         </div>
       }
     </div>
-    <div class="actions">
+    <div class="actions" [hidden]="!!result() && !scanning()">
       @if (scanning()) {
         <button type="button" class="secondary" (click)="stopCamera()">Cancelar leitura</button>
       } @else {
@@ -54,7 +127,7 @@
     <small>Code 128, Code 39/93, EAN, UPC, ITF e Codabar.</small>
   </section>
 
-  <div class="input-column">
+  <details class="input-column"><summary>Leitor externo, digitação e comparação</summary>
     <section class="test-card" aria-labelledby="reader-heading">
       <h2 id="reader-heading">Leitor USB/Bluetooth ou digitação</h2>
       <p>Toque no campo, leia a etiqueta com seu leitor e pressione Enter.</p>
@@ -90,53 +163,13 @@
       />
       <small>Compara exatamente o conteúdo, inclusive os zeros à esquerda.</small>
     </section>
-  </div>
+  </details>
 </div>
 
-<section
-  class="test-card result"
-  aria-live="polite"
-  aria-atomic="true"
-  aria-labelledby="result-heading"
->
-  <div class="result-heading">
-    <h2 id="result-heading">Último teste</h2>
-    @if (readings().length) {
-      <button type="button" class="secondary" (click)="clear()">Limpar testes</button>
-    }
-  </div>
-  @if (result(); as reading) {
-    <strong class="result-status">{{
-      reading.source === 'camera'
-        ? 'Etiqueta lida pela câmera'
-        : 'Código recebido pelo campo de entrada'
-    }}</strong>
-    <code class="code-result">{{ reading.text }}</code>
-    <p class="result-meta">
-      {{ reading.source === 'camera' ? reading.format : 'Leitor externo ou digitação' }} ·
-      {{ reading.text.length }} caracteres
-    </p>
-    @if (matches() !== null) {
-      <p class="comparison" [class.mismatch]="!matches()">
-        {{
-          matches()
-            ? 'Confere com o código esperado.'
-            : 'Diferente do código esperado. Confira a etiqueta.'
-        }}
-      </p>
-    }
-  } @else {
-    <p>Inicie a câmera ou use o campo do leitor para testar sua primeira etiqueta.</p>
-  }
-  <small
-    >Este teste não altera estoque ou envios. A leitura não confirma a aceitação da etiqueta pelo
-    Mercado Livre Full.</small
-  >
-</section>
 
 @if (readings().length > 1) {
-  <section class="test-card history" aria-labelledby="history-heading">
-    <h2 id="history-heading">Últimos testes desta tela</h2>
+  <details class="test-card history">
+    <summary>Últimas leituras desta tela</summary>
     <p>Até 10 leituras, mantidas somente enquanto esta tela estiver aberta.</p>
     <ol>
       @for (reading of readings(); track $index) {
@@ -148,5 +181,5 @@
         </li>
       }
     </ol>
-  </section>
+  </details>
 }

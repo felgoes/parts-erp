@@ -40,6 +40,7 @@
   </section>
 
   <div class="product-detail-sections">
+    <section class="product-detail-section"><app-product-full-codes [productId]="item.id" [codes]="item.full_codes || []" /></section>
     <section class="product-detail-section">
       <h2>Dados do produto</h2>
       <dl class="product-data">

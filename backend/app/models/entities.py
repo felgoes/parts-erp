@@ -12,6 +12,7 @@ from app.models import (
     vehicle_market,  # noqa: F401
 )
 from app.models.ad_metrics import AdDailyMetric  # noqa: F401
+from app.models.product_full_code import ProductFullCode  # noqa: F401
 from app.models.catalog import (  # noqa: F401
     Product,
     ProductMarketplaceListing,

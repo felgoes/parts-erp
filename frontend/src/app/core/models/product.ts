@@ -7,6 +7,7 @@ export interface Product {
   manufacturer: string | null;
   manufacturer_part_number: string | null;
   barcode: string | null;
+  full_codes?: { code: string; item_id: string; variation_id: string | null; synced_at: string }[];
   category: string | null;
   stock_type: 'product' | 'warehouse';
   item_condition: 'new' | 'used' | 'refurbished';

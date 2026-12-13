@@ -33,9 +33,9 @@
   },
   "devDependencies": {
     "@angular/build": "^21.2.25",
-    "@angular/cli": "^21.2.25",
+    "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^21.2.25",
-    "@capacitor/cli": "^7.6.9",
+    "@capacitor/cli": "^9.2.0",
     "jsdom": "^28.0.0",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",

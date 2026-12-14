@@ -1,3 +1,7 @@
+## 14/12/2026 — Visão geral sem as métricas do Mercado Livre
+
+A tela inicial carrega o resumo do período sem consultar nem atualizar o bloco de desempenho do Mercado Livre. O filtro, o gráfico, as pendências, as vendas recentes e a composição financeira continuam disponíveis. API, Nginx e verificações HTTPS do ERP e do site aprovados. [Commit implantado](https://github.com/felgoes/parts-erp/commit/3ece8d0099285fa48c847da3e5a322ab0446382c)
+
 ## 05/12/2026 — Bruto, descontos e líquido nas vendas
 
 O registro de venda ganhou a composição de valores: bruto, tarifas, frete do vendedor, total descontado e líquido. Listagem e Visão geral exibem bruto e líquido. Valores incompletos ou que exigem conciliação aparecem como “A confirmar”; líquido e dinheiro liberado têm indicações distintas. A consulta pode ser atualizada na própria venda. [Commit implantado](https://github.com/felgoes/parts-erp/commit/ef9ec106ba0577696afc16c585ccdfad6af5926b). Testes, HML em desktop/celular, conferência de composições e totais e verificações locais/públicas aprovados.

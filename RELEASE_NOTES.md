@@ -1,3 +1,7 @@
+## 14/12/2026 — Últimas vendas em uma coluna
+
+Na Visão geral, as vendas recentes aparecem uma abaixo da outra no desktop e no celular, com até seis vendas por página. [Commit implantado](https://github.com/felgoes/parts-erp/commit/a5598eef7549b40eaec4694f4114c003042ade31)
+
 ## 14/12/2026 — Visão geral sem as métricas do Mercado Livre
 
 A tela inicial carrega o resumo do período sem consultar nem atualizar o bloco de desempenho do Mercado Livre. O filtro, o gráfico, as pendências, as vendas recentes e a composição financeira continuam disponíveis. API, Nginx e verificações HTTPS do ERP e do site aprovados. [Commit implantado](https://github.com/felgoes/parts-erp/commit/3ece8d0099285fa48c847da3e5a322ab0446382c)

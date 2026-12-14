@@ -138,11 +138,6 @@
         }
       </section>
     </div>
-    <app-dashboard-marketplace-performance
-      [startDate]="startDate" [endDate]="endDate" [reloadToken]="marketplaceReload()"
-      [financialHidden]="financialSummaryHidden()" [financialAllowed]="canReadFinancial()"
-      [canRefresh]="canRefreshMarketplace()"
-    />
   </div>
   @if (financial(); as finance) {
     <div class="modal-backdrop" (click)="financial.set(null)">

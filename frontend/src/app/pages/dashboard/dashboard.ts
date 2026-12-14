@@ -9,14 +9,13 @@ import { UsersApi } from '../../core/api/users-api';
 import { LiveUpdatesService } from '../../core/live-updates.service';
 import { AuthService } from '../../core/auth.service';
 import { DashboardFinancialMetrics, DashboardSummary, Invoice } from '../../core/models';
-import { canAccessPage, canManageCatalog, canReadCosts } from '../../core/user-access';
+import { canAccessPage, canReadCosts } from '../../core/user-access';
 import { saleStageForInvoice, saleStageLabel } from '../../core/sale-stage';
 import { QuickDatePreset, matchingDatePreset } from '../../core/quick-date-ranges';
 import { RecordOrigin, recordOrigin, restoreRecordPosition } from '../../shared/record-origin';
 import { PeriodFilter } from '../../shared/period-filter';
 import { OverviewCount } from './overview-count';
 import { SalesTrend } from './sales-trend';
-import { MarketplacePerformance } from './marketplace-performance';
 
 @Component({
   selector: 'app-dashboard',
@@ -27,7 +26,6 @@ import { MarketplacePerformance } from './marketplace-performance';
     PeriodFilter,
     OverviewCount,
     SalesTrend,
-    MarketplacePerformance,
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -40,7 +38,6 @@ export class DashboardPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService);
   canReadFinancial(): boolean { return canReadCosts(this.auth.user()?.role); }
-  canRefreshMarketplace(): boolean { return canManageCatalog(this.auth.user()?.role); }
   canOpen(path: string): boolean {
     return canAccessPage(this.auth.user()?.role, path);
   }
@@ -54,7 +51,6 @@ export class DashboardPage implements OnInit {
   readonly confirmedSaleUnits = ['venda confirmada', 'vendas confirmadas'] as const;
   private salesRevision = 0;
   private loadRevision = 0;
-  readonly marketplaceReload = signal(0);
   readonly financial = signal<DashboardFinancialMetrics | null>(null);
   readonly financialSummaryHidden = computed(() => !!this.auth.user()?.financial_summary_hidden);
   startDate = this.monthStart();
@@ -74,7 +70,7 @@ export class DashboardPage implements OnInit {
     this.load();
     this.live.changes$
       .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => { this.load(); this.marketplaceReload.update((value) => value + 1); });
+      .subscribe(() => this.load());
   }
   load() {
     if (!this.validRange()) return;

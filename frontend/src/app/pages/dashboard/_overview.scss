@@ -113,7 +113,7 @@
 .overview-revenue button:focus-visible { outline-color: var(--brand-accent); }
 .overview-empty { display: flex; align-items: center; gap: 9px; margin: 0; padding-block: 9px; color: var(--text-secondary); }
 .overview-empty .overview-icon { flex: 0 0 36px; }
-.overview-sales { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 14px; list-style:none; padding:0; margin:4px 0 0; }
+.overview-sales { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; list-style:none; padding:0; margin:4px 0 0; }
 .sales-pagination {
   display: flex;
   align-items: center;
@@ -164,7 +164,6 @@
   }
   .overview-heading h1 { font-size: 24px; }
   .overview-summary { gap:10px; }
-  .overview-sales { grid-template-columns:minmax(0,1fr); }
   .overview-task-list { grid-template-columns:minmax(0,1fr); }
   :is(.overview-revenue, .overview-trend, .overview-tasks, .overview-recent, .overview-marketplace) {
     padding-inline: 12px;

@@ -1,3 +1,7 @@
+## 14/12/2026 — Manutenção de componentes internos
+
+Componentes internos atualizados e diagnóstico de sincronização aprimorado. API, Nginx e verificações públicas do site e do ERP aprovados. [Commit implantado](https://github.com/felgoes/parts-erp/commit/8db994a2f8b53cdc6841e849934878810c4fbe49)
+
 ## 14/12/2026 — Últimas vendas em uma coluna
 
 Na Visão geral, as vendas recentes aparecem uma abaixo da outra no desktop e no celular, com até seis vendas por página. [Commit implantado](https://github.com/felgoes/parts-erp/commit/a5598eef7549b40eaec4694f4114c003042ade31)

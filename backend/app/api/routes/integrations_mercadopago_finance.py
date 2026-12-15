@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
@@ -25,6 +26,8 @@ from app.schemas.mercadopago import (
     MercadoPagoReleaseDay,
     MercadoPagoReportStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/integrations/mercadopago", tags=["Mercado Pago"])
 BRAZIL_TZ = timezone(timedelta(hours=-3))
@@ -96,7 +99,7 @@ async def create_release_report(
         queue = await get_queue_pool()
         await queue.enqueue_job("sync_mp_release_reports")
     except Exception:
-        pass
+        logger.warning("Relatório solicitado, mas a sincronização não entrou na fila.")
     return MercadoPagoReportStatus(
         status=task.status, created_at=task.created_at, error=task.error
     )

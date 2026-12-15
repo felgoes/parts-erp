@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
@@ -20,6 +21,8 @@ from app.schemas.mercadopago import (
     MercadoPagoConfigUpdate,
     MercadoPagoStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/integrations/mercadopago", tags=["Mercado Pago"])
 def _config_out(config: MercadoPagoConfig | None) -> MercadoPagoConfigOut:
@@ -163,7 +166,7 @@ async def callback(
                 queue = await get_queue_pool()
                 await queue.enqueue_job("sync_mp_payments", 30)
             except Exception:
-                pass
+                logger.warning("OAuth concluído, mas a sincronização inicial não entrou na fila.")
             result = "mercadopago_connected=true"
         except (jwt.PyJWTError, KeyError, MercadoPagoError, ValueError):
             db.rollback()

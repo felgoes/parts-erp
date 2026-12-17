@@ -1,15 +1,15 @@
 """Audit and, when explicitly requested, recover paid Full orders."""
 
 from collections import defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.periods import BRAZIL_TZ
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
 from app.integrations.mercadolivre.ml_order_logistics import line_origins
 from app.integrations.mercadolivre.ml_orders import sync_order
@@ -20,7 +20,6 @@ from app.models import (
 )
 from app.models.product_full_code import ProductFullCode
 
-LOCAL_TZ = ZoneInfo("America/Sao_Paulo")
 
 
 def _item_ids(db: Session, account: MarketplaceAccount, product: Product) -> set[str]:
@@ -41,8 +40,8 @@ def _order_search(client: MercadoLivreClient, seller_id: str, items: set[str], s
         while window <= end:
             boundary = min(window + timedelta(days=30), end + timedelta(days=1))
             offset = 0
-            start_time = datetime.combine(window, time.min, LOCAL_TZ)
-            end_time = datetime.combine(boundary, time.min, LOCAL_TZ)
+            start_time = datetime.combine(window, time.min, BRAZIL_TZ)
+            end_time = datetime.combine(boundary, time.min, BRAZIL_TZ)
             while True:
                 query = urlencode({
                     "seller": seller_id, "item": item_id, "limit": 50, "offset": offset,
@@ -79,10 +78,10 @@ def _known_orders(
         record.external_order_id: record for record in db.scalars(select(MarketplaceOrder).where(
             MarketplaceOrder.provider == "mercadolivre",
             MarketplaceOrder.seller_id == account.seller_id,
-            MarketplaceOrder.created_at >= datetime.combine(start, time.min, LOCAL_TZ).astimezone(ZoneInfo("UTC")),
+            MarketplaceOrder.created_at >= datetime.combine(start, time.min, BRAZIL_TZ).astimezone(UTC),
             MarketplaceOrder.created_at < datetime.combine(
-                end + timedelta(days=1), time.min, LOCAL_TZ
-            ).astimezone(ZoneInfo("UTC")),
+                end + timedelta(days=1), time.min, BRAZIL_TZ
+            ).astimezone(UTC),
         )) if any(relevant(line) for line in (record.payload or {}).get("order_items", []))
     }
 
@@ -91,10 +90,10 @@ def _shipment_references(db: Session, account: MarketplaceAccount, codes: set[st
     operations = db.scalars(select(FullOperation).where(
         FullOperation.account_id == account.id, FullOperation.inventory_id.in_(codes),
         FullOperation.operation_type.in_(("SALE_CONFIRMATION", "SALE_CANCELATION")),
-        FullOperation.date_created >= datetime.combine(start, time.min, LOCAL_TZ).astimezone(ZoneInfo("UTC")),
+        FullOperation.date_created >= datetime.combine(start, time.min, BRAZIL_TZ).astimezone(UTC),
         FullOperation.date_created < datetime.combine(
-            end + timedelta(days=1), time.min, LOCAL_TZ
-        ).astimezone(ZoneInfo("UTC")),
+            end + timedelta(days=1), time.min, BRAZIL_TZ
+        ).astimezone(UTC),
     ))
     for operation in operations:
         refs = operation.external_references or []
@@ -162,7 +161,7 @@ def audit_full_sales(
             order = client.get(f"/orders/{order_id}")
             if str(order["seller"]["id"]) != account.seller_id:
                 continue
-            business_day = datetime.fromisoformat(order["date_created"]).astimezone(LOCAL_TZ).date()
+            business_day = datetime.fromisoformat(order["date_created"]).astimezone(BRAZIL_TZ).date()
             if not start <= business_day <= end:
                 continue
             lines = [line for line in order.get("order_items", []) if relevant(line)]

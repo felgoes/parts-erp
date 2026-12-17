@@ -1,3 +1,7 @@
+## 17/12/2026 — Vendas e estoque do Mercado Livre Full
+
+Pedidos Full entram nas vendas mesmo com o estoque local zerado. A ficha do produto mostra o disponível no Full ao lado do saldo local, e a remessa permite registrar separação e retorno físico no livro de estoque. [Commit implantado](https://github.com/felgoes/parts-erp/commit/2b093fa630c03b7364f2ed0e18ee3c851733e093)
+
 ## 17/12/2026 — Push de perguntas do Mercado Livre
 
 O Parts ERP pode avisar no Android quando chegar uma pergunta de anúncio que ainda precisa de resposta. Controle o alerta na categoria **Perguntas do Mercado Livre**, nas preferências de notificações. [Commit implantado](https://github.com/felgoes/parts-erp/commit/9db29d4c96e963f9b2fe86a231a1d0557fe4794d)

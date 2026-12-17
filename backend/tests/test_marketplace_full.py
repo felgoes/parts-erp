@@ -14,7 +14,7 @@ def test_two_partial_receptions_keep_received_totals_separate_from_later_sale():
         items=[SimpleNamespace(
             id='item-1', item_id='MLB1', variation_id='v1', inventory_id='INV1',
             sku='SKU-1', product_name='Sensor', declared_quantity=6,
-            physical_count=None, discrepancy_note=None,
+            physical_count=None, discrepancy_note=None, separated_quantity=0, returned_quantity=0,
         )],
     )
     operations = [
@@ -59,7 +59,7 @@ def test_api_discovered_shipment_keeps_declared_quantity_unknown_after_completio
         items=[SimpleNamespace(
             id='item-2', item_id='MLB2', variation_id=None, inventory_id='INV2',
             sku='SKU-2', product_name='Válvula', declared_quantity=None,
-            physical_count=None, discrepancy_note=None,
+            physical_count=None, discrepancy_note=None, separated_quantity=0, returned_quantity=0,
         )],
     )
     operations = [SimpleNamespace(

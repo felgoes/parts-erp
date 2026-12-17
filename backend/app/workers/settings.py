@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.integrations.mercadolivre import ml_questions
+from app.integrations.mercadolivre.ml_order_logistics import REPLAY_KEY, uses_full
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
 from app.integrations.mercadolivre.sync import (
     extract_invoice_order_ids,
@@ -39,6 +40,7 @@ from app.workers.marketplace_costs import reconcile_marketplace_costs
 from app.workers.marketplace_full import (
     marketplace_full_cron_jobs,
     process_full_stock_notification,
+    queue_full_stock_refresh,
     sync_mercadolivre_full,
 )
 from app.workers.marketplace_questions import sync_mercadolivre_questions
@@ -50,7 +52,8 @@ from app.workers.vehicle_market import refresh_vehicle_market_fleet, vehicle_mar
 logger = logging.getLogger(__name__)
 
 
-def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str) -> None:
+def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str) -> bool | None:
+    refresh_full = False
     started_at = clock.monotonic()
     logger.info(
         "webhook processing provider=mercadolivre topic=%s resource=%s seller_id=%s",
@@ -141,9 +144,8 @@ def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str
                 # sync_order persists the error for the UI, but the worker must
                 # raise so ARQ retries the webhook instead of marking it done.
                 raise RuntimeError(order.sync_error or "Falha ao processar pedido do Mercado Livre")
-            # A sale alert is emitted exactly once, only when this webhook first
-            # turns a marketplace order into a linked ERP invoice.
-            if order and order.invoice_id and not previous_invoice_id:
+            refresh_full |= bool(order and uses_full(order))
+            if order and order.invoice_id and not previous_invoice_id and not (order.payload or {}).get(REPLAY_KEY):
                 enqueue_sale_notification(db, order)
             if topic in {"claims", "returns"} and order:
                 event_data = after_sale_notification(topic, data)
@@ -193,6 +195,7 @@ def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str
         resource,
         (clock.monotonic() - started_at) * 1000,
     )
+    return refresh_full
 
 
 async def process_mercadolivre_notification(
@@ -202,7 +205,8 @@ async def process_mercadolivre_notification(
         await process_full_stock_notification(ctx, resource, seller_id)
         return
     try:
-        await asyncio.to_thread(_process_mercadolivre_notification, topic, resource, seller_id)
+        if await asyncio.to_thread(_process_mercadolivre_notification, topic, resource, seller_id):
+            await queue_full_stock_refresh(ctx, seller_id)
     except Exception:
         logger.exception(
             "webhook failed provider=mercadolivre topic=%s resource=%s", topic, resource

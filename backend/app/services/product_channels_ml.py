@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
+from app.integrations.mercadolivre.ml_stock_publish import publish_local_stock
 from app.models import (
     Product,
     ProductMarketplaceListing,
@@ -194,7 +195,7 @@ def _publish_mercadolivre(
         )
         update_body = {
             key: body[key]
-            for key in ("price", "available_quantity", "pictures", "attributes")
+            for key in ("price", "pictures", "attributes")
             if key in body
         }
         if is_user_product:
@@ -232,6 +233,17 @@ def _publish_mercadolivre(
     listing.sync_status = "published"
     listing.sync_error = None
     listing.synchronized_at = datetime.now(UTC)
+    if was_existing:
+        try:
+            stock_item, full = publish_local_stock(
+                client, listing.external_item_id, account.seller_id, body["available_quantity"],
+            )
+            listing.payload = {**external, **stock_item}
+            if not full:
+                listing.available_quantity = Decimal(body["available_quantity"])
+        except MercadoLivreError as exc:
+            listing.sync_status = "error"
+            listing.sync_error = str(exc)[:1000]
     if description and not was_existing:
         try:
             client.post(

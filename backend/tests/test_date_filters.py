@@ -109,6 +109,7 @@ def test_cancelled_marketplace_sale_stays_visible_but_is_not_revenue(db: Session
         source=InvoiceSource.mercadolivre,
         marketplace_order_id="987654",
     )
+    invoice.items[0].stock_origin = "local"
     confirm_invoice(db, invoice)
     invoice.issued_at = datetime(2026, 8, 15, 15, tzinfo=UTC)
     cancel_invoice(db, invoice)
@@ -209,6 +210,7 @@ def test_marketplace_revenue_discounts_fees_and_seller_shipping(db: Session) -> 
             source=InvoiceSource.mercadolivre,
             marketplace_order_id=f"COSTS-{suffix}",
         )
+        invoice.items[0].stock_origin = "local"
         confirm_invoice(db, invoice)
         invoice.issued_at = datetime(2026, 8, 15, 15, tzinfo=UTC)
         payload = {"order_items": [{"sale_fee": "10.00", "quantity": 1}]}

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
+from app.integrations.mercadolivre.full_retry import retry_after_seconds
 from app.models import FullInventory, FullOperation, FullShipment, FullShipmentItem, MarketplaceAccount
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,7 @@ def iter_seller_inventory_links(client: MercadoLivreClient, seller_id: str, *, s
                     yield str(inventory_id), {
                         **base,
                         "variation_id": str(variation.get("id")) if variation.get("id") else None,
+                        "user_product_id": variation.get("user_product_id") or base["user_product_id"],
                         "sku": _seller_sku(
                             variation.get("seller_sku") or variation.get("seller_custom_field"), variation.get("attributes")
                         ),
@@ -278,6 +280,7 @@ def sync_full_account(
     account_id: str,
     date_from: date | None = None,
     date_to: date | None = None,
+    *, stock_only: bool = False,
 ) -> dict[str, int]:
     counts = {"inventories": 0, "operations": 0, "errors": 0}
     with SessionLocal() as db:
@@ -285,32 +288,36 @@ def sync_full_account(
         if account is None or not account.active:
             return counts
         client = MercadoLivreClient(db, account)
-        links_by_inventory: dict[str, list[dict[str, Any]]] = {}
-        try:
-            for inventory_id, link in iter_seller_inventory_links(client, account.seller_id):
-                links_by_inventory.setdefault(inventory_id, [])
-                if link not in links_by_inventory[inventory_id]:
-                    links_by_inventory[inventory_id].append(link)
-        except Exception:
-            logger.exception("Full catalog synchronization failed seller_id=%s", account.seller_id)
-            counts["errors"] += 1
+        known = {row.inventory_id: row for row in db.scalars(
+            select(FullInventory).where(FullInventory.account_id == account.id)
+        )}
+        discovered: dict[str, list[dict[str, Any]]] = {}
+        if not stock_only:
+            try:
+                for inventory_id, link in iter_seller_inventory_links(client, account.seller_id):
+                    discovered.setdefault(inventory_id, []).append(link)
+            except Exception:
+                logger.exception("Full catalog synchronization failed seller_id=%s", account.seller_id)
+                counts["errors"] += 1
+        inventories = dict.fromkeys([*known, *discovered])
         today = datetime.now(UTC).date()
         operation_end = min(date_to or today, today)
-        for inventory_id, links in links_by_inventory.items():
-            inventory = db.scalar(
-                select(FullInventory).where(
-                    FullInventory.account_id == account.id,
-                    FullInventory.inventory_id == inventory_id,
-                )
-            )
+        history_blocked = False
+        for inventory_id in inventories:
+            inventory = known.get(inventory_id)
             if inventory is None:
                 inventory = FullInventory(account_id=account.id, inventory_id=inventory_id)
                 db.add(inventory)
                 db.flush()
-            inventory.links = links
-            from app.services.product_full_codes import store_inventory_codes
+            if inventory_id in discovered:
+                links = {
+                    (row.get("item_id"), row.get("variation_id")): row
+                    for row in [*(inventory.links or []), *discovered[inventory_id]]
+                }
+                inventory.links = list(links.values())
+                from app.services.product_full_codes import store_inventory_codes
 
-            store_inventory_codes(db, account.id, inventory_id, links)
+                store_inventory_codes(db, account.id, inventory_id, inventory.links)
             try:
                 refresh_full_stock(client, inventory)
                 counts["inventories"] += 1
@@ -320,6 +327,12 @@ def sync_full_account(
                     f"Consulta indisponível ({getattr(exc, 'status_code', None) or 'erro'})"
                 )
                 counts["errors"] += 1
+            retry_at = inventory.operations_retry_at
+            if retry_at and retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+            if stock_only or history_blocked or (retry_at and retry_at > datetime.now(UTC)):
+                db.commit()
+                continue
             try:
                 operation_start = date_from or _operations_start(inventory)
                 if (operation_end - operation_start).days > 60:
@@ -334,10 +347,19 @@ def sync_full_account(
                     inventory.operations_coverage_end = operation_end
                     inventory.operations_sync_status = "ok"
                     inventory.operations_sync_error = None
+                    inventory.operations_retry_at = None
+                    inventory.operations_failures = 0
                 else:
                     inventory.operations_sync_status = "partial"
                     inventory.operations_sync_error = "Paginação incompleta"
             except Exception as exc:
+                code = getattr(exc, "status_code", None)
+                if code == 429 or code is None or code >= 500:
+                    inventory.operations_failures = (inventory.operations_failures or 0) + 1
+                    fallback = 60 * 2 ** min(inventory.operations_failures - 1, 6)
+                    wait = retry_after_seconds(getattr(exc, "retry_after", None), fallback)
+                    inventory.operations_retry_at = datetime.now(UTC) + timedelta(seconds=wait)
+                    history_blocked = code == 429
                 inventory.operations_sync_status = "error"
                 inventory.operations_sync_error = (
                     f"Histórico indisponível ({getattr(exc, 'status_code', None) or 'erro'})"

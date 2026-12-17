@@ -163,8 +163,16 @@ class ProductChannelMetadataOut(BaseModel):
     limits: dict[str, Any] = Field(default_factory=dict)
 
 
+class ProductFullStockOut(BaseModel):
+    inventory_id: str
+    available_quantity: int | None
+    synced_at: datetime | None
+    stale: bool
+
+
 class ProductDetailOut(ProductOut):
     listings: list[ProductListingOut]
+    full_stock: list[ProductFullStockOut] = Field(default_factory=list)
 
 
 class StockMovementOut(ORMModel):

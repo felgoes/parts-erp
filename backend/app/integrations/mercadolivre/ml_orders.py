@@ -1,47 +1,48 @@
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.text import normalize_customer_name
 from app.integrations.mercadolivre import ml_support
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
 from app.integrations.mercadolivre.ml_fiscal import (
     automate_order_documents,
 )
-from app.integrations.mercadolivre.ml_shipping import (
-    sync_shipping_status,
-)
+from app.integrations.mercadolivre.ml_order_invoices import sync_order_invoice
+from app.integrations.mercadolivre.ml_order_logistics import LOGISTICS_KEY, REPLAY_KEY, line_origins
+from app.integrations.mercadolivre.ml_shipping import sync_shipping_history, sync_shipping_status
 from app.integrations.mercadolivre.ml_support import (
     ORDER_RESOURCE,
     _account,
     _parse_event_datetime,
-    extract_sku,
     is_cancelled,
-    is_paid,
-    order_shipment_id,
+    order_shipment_ids,
 )
-from app.models import (
-    Customer,
-    InvoiceSource,
-    InvoiceStatus,
-    MarketplaceOrder,
-    MarketplaceOrderEvent,
-    Product,
-    SalesInvoice,
-)
-from app.schemas.common import InvoiceCreate, InvoiceItemCreate
-from app.services.after_sale import link_pending_after_sale_cases
+from app.models import MarketplaceOrder, MarketplaceOrderEvent
 from app.services.push_notifications import (
     enqueue_order_status_notification,
     enqueue_sale_notification,
 )
-from app.services.sales import cancel_invoice, confirm_invoice, create_invoice
 
 
-def sync_order(db: Session, seller_id: str, resource: str) -> MarketplaceOrder:
+def _lock_order(db: Session, record: MarketplaceOrder) -> None:
+    # SQLite does not acquire a row lock with SELECT FOR UPDATE.
+    db.execute(update(MarketplaceOrder).where(MarketplaceOrder.id == record.id).values(
+        sync_status=MarketplaceOrder.sync_status,
+    ))
+    db.refresh(record)
+
+
+def _newer_provider_update(record: MarketplaceOrder, updated_at: datetime | None) -> bool:
+    saved = _parse_event_datetime(str((record.payload or {}).get("_erp_source_updated_at") or ""))
+    return bool(saved and updated_at and saved > updated_at)
+
+
+def sync_order(
+    db: Session, seller_id: str, resource: str, *, historical: bool = False,
+) -> MarketplaceOrder:
     match = ORDER_RESOURCE.fullmatch(resource)
     if not match:
         raise MercadoLivreError("Recurso de pedido inválido")
@@ -57,43 +58,42 @@ def sync_order(db: Session, seller_id: str, resource: str) -> MarketplaceOrder:
     source_created_at = _parse_event_datetime(str(order.get("date_created") or ""))
     source_updated_at = _parse_event_datetime(str(order.get("last_updated") or ""))
 
-    record = db.scalar(
-        select(MarketplaceOrder).where(
-            MarketplaceOrder.provider == "mercadolivre",
-            MarketplaceOrder.external_order_id == order_id,
-        )
+    query = select(MarketplaceOrder).where(
+        MarketplaceOrder.provider == "mercadolivre",
+        MarketplaceOrder.external_order_id == order_id,
     )
-    previous_status = record.status if record else None
-    previous_shipping_status = record.shipping_status if record else None
-    previous_shipping_substatus = record.shipping_substatus if record else None
-    previous_invoice_id = record.invoice_id if record else None
-    if not record:
-        record = MarketplaceOrder(
-            provider="mercadolivre",
-            external_order_id=order_id,
-            seller_id=seller_id,
-            status=str(order.get("status", "unknown")),
-            payload=order,
-        )
-        db.add(record)
-        db.flush()
-    else:
-        previous_payload = record.payload or {}
-        preserved_keys = (
-            "_erp_after_sale_events",
-            "_erp_destination_address",
-            "_erp_destination_locality",
-            "_erp_shipping_route",
-            "_erp_seller_shipping_cost",
-            "_erp_shipping_cost_synced_at",
-            "_erp_shipping_cost_error",
-            "_erp_shipping_order_ids",
-            "_erp_financial_synced_at",
-        )
-        record.status = str(order.get("status", "unknown"))
-        record.payload = {**order, **{
-            key: previous_payload[key] for key in preserved_keys if key in previous_payload
-        }}
+    record = db.scalar(query)
+    if record is None:
+        try:
+            with db.begin_nested():
+                record = MarketplaceOrder(
+                    provider="mercadolivre", external_order_id=order_id, seller_id=seller_id,
+                    status=str(order.get("status", "unknown")), payload=order,
+                )
+                db.add(record)
+                db.flush()
+        except IntegrityError:
+            record = db.scalar(query)
+            if record is None:
+                raise
+    if record.seller_id != seller_id:
+        raise MercadoLivreError("Pedido já vinculado a outra conta.")
+    _lock_order(db, record)
+    if _newer_provider_update(record, source_updated_at):
+        db.commit()
+        return record
+    previous_status = record.status
+    previous_shipping_status = record.shipping_status
+    previous_shipping_substatus = record.shipping_substatus
+    previous_invoice_id = record.invoice_id
+    previous_payload = record.payload or {}
+    record.status = str(order.get("status", "unknown"))
+    record.payload = {
+        **order,
+        **{key: value for key, value in previous_payload.items() if key.startswith("_erp_")},
+    }
+    if historical:
+        record.payload = {**record.payload, REPLAY_KEY: True}
     if source_created_at:
         record.created_at = source_created_at
     if source_updated_at:
@@ -160,136 +160,45 @@ def sync_order(db: Session, seller_id: str, resource: str) -> MarketplaceOrder:
                 ),
             )
         )
-    shipment_id = order_shipment_id(client, order_id, order)
-    record.shipment_id = shipment_id or record.shipment_id
+    # Commit the provider order before resolving stock and commercial effects.
     record.sync_status = "pending"
     record.sync_error = None
     db.commit()
-    db.refresh(record)
-
-    # Shipping lifecycle notifications are separate from order/payment changes.
-    # Also refresh here so periodic imports repair missed webhooks after downtime.
-    if record.shipment_id:
+    shipment_details = None
+    shipping_error = None
+    try:
+        shipment_ids = order_shipment_ids(client, order_id, order)
+    except httpx.RequestError:
+        shipment_ids = []
+    if not shipment_ids:
+        shipment_ids = list((record.payload or {}).get(LOGISTICS_KEY) or {})
+    if not shipment_ids and record.shipment_id:
+        shipment_ids = [record.shipment_id]
+    if shipment_ids:
+        record.shipment_id = shipment_ids[0]
         try:
-            sync_shipping_status(db, record, account)
-        except Exception as exc:
-            record.sync_status = "error"
-            record.sync_error = f"Falha ao atualizar rastreio: {exc}"[:1000]
-            record.synchronized_at = datetime.now(UTC)
-            db.commit()
-            raise
-        db.commit()
-        db.refresh(record)
+            shipment_details = sync_shipping_status(db, record, account, history=False)
+        except (MercadoLivreError, httpx.RequestError) as exc:
+            shipping_error = f"Falha ao atualizar rastreio: {exc}"[:1000]
+    record.payload = {**(record.payload or {}), "_erp_tracking_error": shipping_error}
+    origins = line_origins(client, record, order, shipment_ids, shipment_details)
+    db.commit()
 
     config = ml_support._automation_config(db)
-    import_orders = config.import_orders if config else True
-    automatic_stock = config.automatic_stock if config else True
     try:
-        cancelled = is_cancelled(order)
-        if import_orders and not record.invoice_id and (is_paid(order) or cancelled):
-            item_inputs: list[InvoiceItemCreate] = []
-            missing: list[str] = []
-            unlinked_products: list[Product] = []
-            temporarily_enabled_products: list[Product] = []
-            for index, line in enumerate(order.get("order_items", []), start=1):
-                sku = extract_sku(line)
-                product = db.scalar(select(Product).where(Product.sku == sku)) if sku else None
-                if product and cancelled and not product.active:
-                    product.active = True
-                    temporarily_enabled_products.append(product)
-                if not product:
-                    if not cancelled:
-                        missing.append(sku or str(line.get("item", {}).get("id", "sem SKU")))
-                        continue
-                    item = line.get("item") if isinstance(line.get("item"), dict) else {}
-                    item_id = str(item.get("id") or f"{order_id}-{index}")
-                    placeholder_sku = f"ML-NAO-CONCILIADO-{item_id}"[:80]
-                    product = db.scalar(select(Product).where(Product.sku == placeholder_sku))
-                    if not product:
-                        product = Product(
-                            sku=placeholder_sku,
-                            name=str(item.get("title") or "Item cancelado sem SKU conciliado")[
-                                :200
-                            ],
-                            description=(
-                                f"Item do pedido Mercado Livre #{order_id}; conciliação pendente."
-                            ),
-                            sale_price=Decimal(str(line.get("unit_price", 0))),
-                            current_stock=Decimal("0"),
-                            minimum_stock=Decimal("0"),
-                        )
-                        db.add(product)
-                        db.flush()
-                        unlinked_products.append(product)
-                item_inputs.append(
-                    InvoiceItemCreate(
-                        product_id=product.id,
-                        quantity=Decimal(str(line.get("quantity", 1))),
-                        unit_price=Decimal(str(line.get("unit_price", 0))),
-                    )
-                )
-            if missing:
-                raise MercadoLivreError("SKUs não conciliados: " + ", ".join(missing))
-
-            buyer = order.get("buyer", {})
-            buyer_id = str(buyer.get("id", ""))
-            customer = db.scalar(select(Customer).where(Customer.marketplace_buyer_id == buyer_id))
-            if not customer:
-                name = (
-                    " ".join(
-                        part for part in [buyer.get("first_name"), buyer.get("last_name")] if part
-                    )
-                    or f"Cliente Mercado Livre {buyer_id}"
-                )
-                customer = Customer(
-                    name=normalize_customer_name(name), marketplace_buyer_id=buyer_id or None
-                )
-                db.add(customer)
-                db.flush()
-
-            invoice = create_invoice(
-                db,
-                InvoiceCreate(
-                    customer_id=customer.id,
-                    items=item_inputs,
-                    shipping=Decimal("0"),
-                    notes=f"Pedido Mercado Livre #{order_id}",
-                ),
-                source=InvoiceSource.mercadolivre,
-                marketplace_order_id=order_id,
-            )
-            for product in unlinked_products:
-                product.active = False
-            for product in temporarily_enabled_products:
-                product.active = False
-            if cancelled:
-                cancel_invoice(db, invoice)
-            elif automatic_stock:
-                confirm_invoice(db, invoice)
-            record.invoice_id = invoice.id
-
-        elif record.invoice_id and cancelled:
-            invoice = db.get(SalesInvoice, record.invoice_id)
-            if invoice and invoice.status != InvoiceStatus.cancelled:
-                cancel_invoice(db, invoice)
-
-        if record.invoice_id:
-            linked_invoice = db.get(SalesInvoice, record.invoice_id)
-            if linked_invoice:
-                link_pending_after_sale_cases(db, record, linked_invoice)
-
-        order_created_at = _parse_event_datetime(str(order.get("date_created") or ""))
-        if record.invoice_id and order_created_at:
-            invoice = db.get(SalesInvoice, record.invoice_id)
-            if invoice:
-                # Keep the invoice's business date aligned with the original
-                # Mercado Livre order, not the later webhook/sync arrival time.
-                invoice.issued_at = (
-                    order_created_at.replace(tzinfo=UTC)
-                    if order_created_at.tzinfo is None
-                    else order_created_at.astimezone(UTC)
-                )
-
+        _lock_order(db, record)
+        if _newer_provider_update(record, source_updated_at):
+            db.commit()
+            return record
+        if historical and set(origins or []) != {"full"}:
+            raise MercadoLivreError("A recuperação automática exige logística Full confirmada para todas as linhas.")
+        invoice = sync_order_invoice(
+            db, record, order, account.id, origins,
+            import_orders=config.import_orders if config else True,
+            automatic_stock=config.automatic_stock if config else True,
+        )
+        if invoice is not None and source_created_at:
+            invoice.issued_at = source_created_at
         record.sync_status = "synced"
         record.sync_error = None
         record.synchronized_at = datetime.now(UTC)
@@ -304,18 +213,29 @@ def sync_order(db: Session, seller_id: str, resource: str) -> MarketplaceOrder:
         )
         if persisted:
             persisted.sync_status = "error"
-            persisted.sync_error = str(exc)[:1000]
+            persisted.sync_error = (shipping_error or str(exc))[:1000]
             persisted.synchronized_at = datetime.now(UTC)
             db.commit()
             return persisted
         raise
 
     db.refresh(record)
-    enqueue_order_status_notification(
-        db, record, previous_status, previous_shipping_status, previous_shipping_substatus
-    )
-    if record.invoice_id and not previous_invoice_id:
-        enqueue_sale_notification(db, record)
+    if shipment_details is not None:
+        try:
+            sync_shipping_history(db, record, account)
+        except httpx.RequestError:
+            db.rollback()
+            record.payload = {
+                **(record.payload or {}), "_erp_tracking_error": "Histórico de rastreio indisponível.",
+            }
+            db.commit()
+    replay = bool((record.payload or {}).get(REPLAY_KEY))
+    if not replay:
+        enqueue_order_status_notification(
+            db, record, previous_status, previous_shipping_status, previous_shipping_substatus
+        )
+        if record.invoice_id and not previous_invoice_id:
+            enqueue_sale_notification(db, record)
     sync_documents = config.sync_documents if config else True
     if record.invoice_id and sync_documents:
         return automate_order_documents(db, record, account)
@@ -329,9 +249,11 @@ def retry_due_orders(db: Session) -> int:
             select(MarketplaceOrder)
             .where(
                 MarketplaceOrder.provider == "mercadolivre",
-                MarketplaceOrder.sync_status == "error",
+                (MarketplaceOrder.sync_status == "error")
+                | MarketplaceOrder.payload["_erp_tracking_error"].as_string().is_not(None),
                 MarketplaceOrder.updated_at <= cutoff,
             )
+            .order_by(MarketplaceOrder.updated_at, MarketplaceOrder.id)
             .limit(10)
         )
     )

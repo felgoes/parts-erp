@@ -24,6 +24,8 @@ class FullInventory(TimestampMixin, Base):
  operations_coverage_end: Mapped[date|None]=mapped_column(Date)
  operations_sync_status: Mapped[str]=mapped_column(String(24),default='pending',server_default='pending')
  operations_sync_error: Mapped[str|None]=mapped_column(Text)
+ operations_retry_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
+ operations_failures: Mapped[int]=mapped_column(Integer,default=0,server_default='0')
 class FullOperation(Base):
  __tablename__='ml_full_operations'
  __table_args__=(UniqueConstraint('account_id','operation_id',name='uq_full_operation_account_operation'),Index('ix_full_operation_account_date','account_id','date_created'),Index('ix_full_operation_inbound_inventory','inbound_id','inventory_id'))
@@ -70,6 +72,9 @@ class FullShipmentItem(Base):
  declared_quantity: Mapped[int|None]=mapped_column(Integer)
  physical_count: Mapped[int|None]=mapped_column(Integer)
  discrepancy_note: Mapped[str|None]=mapped_column(Text)
+ stock_product_id: Mapped[str|None]=mapped_column(String(36))
+ separated_quantity: Mapped[int]=mapped_column(Integer,default=0,server_default='0')
+ returned_quantity: Mapped[int]=mapped_column(Integer,default=0,server_default='0')
 class FullShipmentEvent(Base):
  __tablename__='ml_full_shipment_events'
  __table_args__=(Index('ix_full_shipment_event_shipment_time','shipment_id','recorded_at'),)

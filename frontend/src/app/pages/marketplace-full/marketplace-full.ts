@@ -19,6 +19,8 @@ type FullInventory = {
   local_stock: { sku: string; name: string; quantity: number } | null;
   synced_at: string | null;
   sync_status: string;
+  stale: boolean;
+  operations_sync_status: string;
 };
 type FullShipment = {
   id: string;
@@ -248,10 +250,37 @@ export class MarketplaceFullPage implements OnInit {
     });
   }
 
+  stockBusy = signal(false);
+
+  changeRemessaStock(item: { id: string; separated_quantity: number; returned_quantity: number }, amount: number, action: 'separate' | 'return'): void {
+    const shipment = this.selected();
+    if (!shipment || !Number.isInteger(amount) || amount <= 0 || this.stockBusy()) return;
+    if (action === 'return' && !window.confirm('Confirma que essas unidades estão fisicamente no seu depósito?')) return;
+    const previous = action === 'separate' ? item.separated_quantity : item.returned_quantity;
+    this.stockBusy.set(true);
+    this.http.post<{stock_publication: Record<string, string>}>(`${this.base}/shipments/${shipment.id}/items/${item.id}/stock/${action}`, {
+      quantity: previous + amount,
+      physical_return: action === 'return',
+    }).subscribe({
+      next: (response) => {
+        this.stockBusy.set(false);
+        const pending = Object.values(response.stock_publication).includes('erro');
+        this.feedback.set(pending ? 'Estoque local atualizado. Confira a publicação do saldo no anúncio.' : 'Estoque local atualizado.');
+        this.load();
+      },
+      error: (error) => {
+        this.stockBusy.set(false);
+        const message = error?.error?.detail;
+        this.feedback.set(typeof message === 'string' ? message : 'Não foi possível atualizar o estoque local.');
+      },
+    });
+  }
+
   openShipment(shipment: FullShipment): void { this.selected.set(shipment); }
   label(stage: string): string {
     return ({
-      pending: 'Recebimento pendente', received: 'Recebido no CD',
+      pending: 'Recebimento pendente', in_transit: 'Em trânsito ao Full', received: 'Recebido no CD',
+      stock_separated: 'Separação para o Full', stock_returned: 'Retorno ao estoque local',
       processing: 'Processamento em andamento', completed: 'Processamento finalizado',
       cancelled: 'Cancelado', api_reception: 'Recepção registrada pelo Mercado Livre',
     } as Record<string, string>)[stage] || stage;

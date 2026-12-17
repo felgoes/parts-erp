@@ -1,15 +1,17 @@
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
 from app.core.permissions import Permission
 from app.db.session import get_db
-from app.models import FullOperation, FullShipment, FullShipmentEvent, FullShipmentItem, User
+from app.services.full_shipment_stock import change_remessa_stock
+from app.services.product_channels import sync_product_stock_all
+from app.models import FullOperation, FullShipment, FullShipmentEvent, FullShipmentItem, MarketplaceAccount, User
 from app.api.routes.integrations_mercadolivre_full_common import (
-    STAGES, EventIn, ShipmentIn, _account, _serialize_shipment, _valid_panel_url,
+    STAGES, EventIn, ShipmentIn, ShipmentStockIn, _account, _serialize_shipment, _valid_panel_url,
 )
 
 router = APIRouter()
@@ -78,6 +80,9 @@ def save_shipment(
 ):
     account = _account(db)
     panel_url = _valid_panel_url(payload.panel_url)
+    db.execute(update(MarketplaceAccount).where(MarketplaceAccount.id == account.id).values(
+        active=MarketplaceAccount.active,
+    ))
     shipment = None
     if payload.inbound_id:
         shipment = db.scalar(
@@ -86,6 +91,15 @@ def save_shipment(
                 FullShipment.inbound_id == payload.inbound_id,
             )
         )
+    if shipment is None:
+        matches = list(db.scalars(select(FullShipment).where(
+            FullShipment.account_id == account.id, FullShipment.display_id == payload.display_id.strip(),
+        ).limit(2)))
+        if len(matches) > 1 or (matches and payload.inbound_id and matches[0].inbound_id not in {None, payload.inbound_id}):
+            raise HTTPException(409, "Há mais de uma referência para este número de envio.")
+        if matches:
+            shipment = matches[0]
+            shipment.inbound_id = shipment.inbound_id or payload.inbound_id
     if shipment is None:
         shipment = FullShipment(
             account_id=account.id,
@@ -119,6 +133,8 @@ def save_shipment(
             if item is None:
                 item = FullShipmentItem(shipment_id=shipment.id)
                 db.add(item)
+            if item.separated_quantity and item_data.declared_quantity < item.separated_quantity:
+                raise HTTPException(409, "A quantidade declarada não pode ficar abaixo do total separado.")
             for field, value in item_data.model_dump().items():
                 setattr(item, field, value)
     db.commit()
@@ -134,6 +150,36 @@ def save_shipment(
         )
     ).all()
     return _serialize_shipment(shipment, operations)
+
+
+@router.post("/shipments/{shipment_id}/items/{item_id}/stock/{action}")
+def update_remessa_stock(
+    shipment_id: str,
+    item_id: str,
+    action: str,
+    payload: ShipmentStockIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission(Permission.MARKETPLACE_PROCESS)),
+    _: User = Depends(require_permission(Permission.INVENTORY_ADJUST)),
+):
+    if action not in {"separate", "return"}:
+        raise HTTPException(422, "Ação inválida.")
+    if action == "return" and not payload.physical_return:
+        raise HTTPException(422, "Confirme que as unidades estão fisicamente no depósito.")
+    account = _account(db)
+    shipment = db.scalar(select(FullShipment).where(
+        FullShipment.id == shipment_id, FullShipment.account_id == account.id,
+    ))
+    if shipment is None:
+        raise HTTPException(404, "Envio não encontrado.")
+    item, product = change_remessa_stock(db, shipment, item_id, action, payload.quantity, user.id)
+    db.commit()
+    result = {
+        "separated_quantity": item.separated_quantity,
+        "returned_quantity": item.returned_quantity,
+    }
+    result["stock_publication"] = sync_product_stock_all(db, product)
+    return result
 
 
 @router.post("/shipments/{shipment_id}/events")

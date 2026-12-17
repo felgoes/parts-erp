@@ -155,7 +155,7 @@ def test_order_webhook_reaches_sync_with_runtime_clock(db, monkeypatch):
         "sync_order",
         lambda db, seller, resource: (
             synced.append((seller, resource))
-            or SimpleNamespace(invoice_id=None, sync_status="synced")
+            or SimpleNamespace(invoice_id=None, sync_status="synced", payload={})
         ),
     )
     worker_settings._process_mercadolivre_notification("orders_v2", "/orders/123", "77")

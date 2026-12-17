@@ -1,6 +1,6 @@
 import asyncio
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
+from app.integrations.mercadolivre.full_retry import retry_after_seconds
 from app.integrations.mercadolivre.full_sync import (
     refresh_full_stock,
     sync_full_account,
@@ -93,7 +94,8 @@ async def process_full_stock_notification(
     except MercadoLivreError as exc:
         status = exc.status_code
         if status is None or status in {404, 429} or status >= 500:
-            raise Retry(defer=min(15 * 2 ** (attempt - 1), 120)) from exc
+            wait = retry_after_seconds(exc.retry_after, min(15 * 2 ** (attempt - 1), 120))
+            raise Retry(defer=wait) from exc
         raise
     finally:
         if lock is not None:
@@ -105,6 +107,7 @@ async def sync_mercadolivre_full(
     account_id: str | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    stock_only: bool = False,
 ) -> dict[str, int]:
     result = {"inventories": 0, "operations": 0, "errors": 0}
     start = date.fromisoformat(date_from) if date_from else None
@@ -115,12 +118,24 @@ async def sync_mercadolivre_full(
         if lock is not None and not await lock.acquire(blocking=False):
             continue
         try:
-            current = await asyncio.to_thread(sync_full_account, current_id, start, end)
+            kwargs = {"stock_only": True} if stock_only else {}
+            current = await asyncio.to_thread(sync_full_account, current_id, start, end, **kwargs)
             _add_counts(result, current)
         finally:
             if lock is not None:
                 await lock.release()
     return result
+
+
+async def queue_full_stock_refresh(ctx: dict[str, Any], seller_id: str) -> None:
+    redis = ctx.get("redis")
+    account_id = await asyncio.to_thread(_full_account_id_for_seller, seller_id) if redis else None
+    if account_id:
+        minute = int(datetime.now(UTC).timestamp() // 60)
+        await redis.enqueue_job(
+            "sync_mercadolivre_full", account_id, None, None, True,
+            _job_id=f"ml-full-sales-{account_id}-{minute}",
+        )
 
 
 marketplace_full_cron_jobs = [

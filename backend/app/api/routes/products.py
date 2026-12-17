@@ -289,9 +289,14 @@ def product_detail(
     product = db.get(Product, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Produto não encontrado")
-    if has_permission(actor.role, Permission.FINANCE_READ):
-        return product
-    return ProductDetailOut.model_validate(product).model_copy(update={"cost_price": None})
+    from app.services.product_full_codes import product_full_stock
+
+    detail = ProductDetailOut.model_validate(product)
+    return ProductDetailOut.model_validate({
+        **detail.model_dump(),
+        "full_stock": product_full_stock(db, product.id),
+        "cost_price": product.cost_price if has_permission(actor.role, Permission.FINANCE_READ) else None,
+    })
 
 
 @router.post("/{product_id}/adjust-stock", response_model=ProductOut)

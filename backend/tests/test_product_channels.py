@@ -99,6 +99,10 @@ def test_ml_user_product_stock_uses_single_seller_warehouse_and_version(db, monk
         def __init__(self, _db, _account):
             pass
 
+        def get(self, path):
+            assert path == "/items/MLB123456"
+            return {"id": "MLB123456", "user_product_id": "MLBU123456"}
+
         def get_with_headers(self, path):
             assert path == "/user-products/MLBU123456/stock"
             return {
@@ -148,6 +152,10 @@ def test_ml_user_product_with_multiple_warehouses_is_not_guessed(db, monkeypatch
         def __init__(self, _db, _account):
             pass
 
+        def get(self, path):
+            assert path == "/items/MLB654321"
+            return {"id": "MLB654321", "user_product_id": "MLBU654321"}
+
         def get_with_headers(self, _path):
             return {
                 "locations": [
@@ -159,3 +167,34 @@ def test_ml_user_product_with_multiple_warehouses_is_not_guessed(db, monkeypatch
     monkeypatch.setattr(ml_sync, "MercadoLivreClient", FakeClient)
     with pytest.raises(MercadoLivreError, match="vários depósitos"):
         ml_sync.sync_product_stock(db, product)
+
+
+def test_full_offer_without_confirmed_local_destination_does_not_block_other_listings(db, monkeypatch):
+    product = Product(sku="QA-P64", name="Peça QA", current_stock=7)
+    account = MarketplaceAccount(seller_id="77", encrypted_access_token="unused")
+    full = ProductMarketplaceListing(product=product, provider="mercadolivre", external_item_id="MLB11")
+    agency = ProductMarketplaceListing(product=product, provider="mercadolivre", external_item_id="MLB22")
+    db.add_all([product, account, full, agency])
+    db.commit()
+    writes = []
+
+    class Client:
+        def __init__(self, *_args):
+            pass
+
+        def get(self, path):
+            item_id = path.rsplit("/", 1)[-1]
+            return {
+                "id": item_id, "seller_id": 77,
+                "shipping": {"logistic_type": "fulfillment" if item_id == "MLB11" else "xd_drop_off"},
+            }
+
+        def put(self, path, payload, **_kwargs):
+            writes.append((path, payload))
+            return {}
+
+    monkeypatch.setattr(ml_sync, "MercadoLivreClient", Client)
+    assert ml_sync.sync_product_stock(db, product) == 1
+    assert writes == [("/items/MLB22", {"available_quantity": 7})]
+    assert full.sync_status == "error"
+    assert agency.sync_status == "published"

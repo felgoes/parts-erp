@@ -1,12 +1,44 @@
 """Import only Full identifiers; never update listings, prices or stock."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 
 from app.integrations.mercadolivre.client import MercadoLivreClient
-from app.models import MarketplaceAccount, Product, ProductMarketplaceListing
+from app.models import FullInventory, MarketplaceAccount, Product, ProductMarketplaceListing
 from app.models.product_full_code import ProductFullCode
+
+
+def product_full_stock(db: Session, product_id: str) -> list[dict]:
+    other = aliased(ProductFullCode)
+    inventories = db.scalars(
+        select(FullInventory)
+        .join(ProductFullCode, (ProductFullCode.account_id == FullInventory.account_id)
+              & (ProductFullCode.code == FullInventory.inventory_id))
+        .join(MarketplaceAccount, MarketplaceAccount.id == FullInventory.account_id)
+        .where(
+            ProductFullCode.product_id == product_id, MarketplaceAccount.active.is_(True),
+            ~select(other.id).where(
+                other.account_id == FullInventory.account_id, other.code == FullInventory.inventory_id,
+                other.product_id != product_id,
+            ).exists(),
+        )
+        .order_by(FullInventory.inventory_id)
+    ).unique()
+    result = []
+    cutoff = datetime.now(UTC) - timedelta(hours=1)
+    for inventory in inventories:
+        read_at = inventory.synced_at
+        if read_at and read_at.tzinfo is None:
+            read_at = read_at.replace(tzinfo=UTC)
+        result.append({
+            "inventory_id": inventory.inventory_id,
+            "available_quantity": inventory.available_quantity,
+            "synced_at": read_at,
+            "stale": not read_at or read_at < cutoff or inventory.sync_status != "ok",
+        })
+    return result
 
 
 def store_inventory_codes(db: Session, account_id: str, code: str, links: list[dict]) -> int:

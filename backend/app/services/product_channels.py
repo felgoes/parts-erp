@@ -119,9 +119,10 @@ def sync_product_stock_all(db: Session, product: Product) -> dict[str, str]:
                 from app.integrations.mercadolivre.sync import sync_product_stock
 
                 sync_product_stock(db, product)
-                listing.sync_status = "published"
-                listing.sync_error = None
-                outcomes[listing.provider] = "sincronizado"
+                outcomes[provider] = (
+                    "erro" if any(row.provider == provider and row.sync_status == "error" for row in listings)
+                    else "sincronizado"
+                )
             elif provider == "shopee":
                 account = _account(db, "shopee")
                 if not account:

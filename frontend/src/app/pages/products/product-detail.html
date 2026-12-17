@@ -32,7 +32,14 @@
       @if (canReadCosts()) {
         <div><dt>Custo</dt><dd>{{ item.cost_price === null ? 'Não informado' : (item.cost_price | currency: 'BRL') }}</dd></div>
       }
-      <div><dt>Saldo</dt><dd>{{ item.current_stock | number: '1.0-3' }} un.</dd></div>
+      <div><dt>Estoque local</dt><dd>{{ item.current_stock | number: '1.0-3' }} un.</dd></div>
+      @for (stock of item.full_stock || []; track stock.inventory_id) {
+        <div>
+          <dt>Disponível no Full</dt>
+          <dd>{{ stock.available_quantity === null ? 'Aguardando sincronização' : stock.available_quantity + ' un.' }}</dd>
+          @if (stock.stale && stock.synced_at) { <small>Última leitura: {{ stock.synced_at | date:'dd/MM HH:mm':'America/Sao_Paulo':'pt-BR' }}</small> }
+        </div>
+      }
       <div><dt>Estoque mínimo</dt><dd>{{ item.minimum_stock | number: '1.0-3' }} un.</dd></div>
       <div><dt>Condição</dt><dd>{{ item.item_condition === 'new' ? 'Novo' : item.item_condition === 'used' ? 'Usado' : 'Recondicionado' }}</dd></div>
       <div><dt>Situação</dt><dd>{{ item.active ? 'Ativo' : 'Inativo' }}</dd></div>

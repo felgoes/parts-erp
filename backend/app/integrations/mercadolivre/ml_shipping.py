@@ -28,7 +28,7 @@ def _shipping_cost_metadata(record: MarketplaceOrder, **values: Any) -> None:
 
 
 def sync_shipping_status(
-    db: Session, record: MarketplaceOrder, account: MarketplaceAccount
+    db: Session, record: MarketplaceOrder, account: MarketplaceAccount, *, history: bool = True,
 ) -> dict[str, Any] | None:
     """Refresh shipment state and its Mercado Envios timeline, independent of label state."""
     if not record.shipment_id:
@@ -43,7 +43,8 @@ def sync_shipping_status(
     record.shipping_substatus = str(shipment.get("substatus") or "") or None
     persist_tracking_destination(record, shipment)
     persist_shipping_route(record, shipment)
-    sync_shipping_history(db, record, account)
+    if history:
+        sync_shipping_history(db, record, account)
     return shipment
 
 

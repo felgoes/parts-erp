@@ -116,12 +116,22 @@ def _build_invoice(
     return invoice
 
 
+def _require_ml_stock_origin(invoice: SalesInvoice) -> None:
+    if invoice.source == InvoiceSource.mercadolivre and any(
+        item.stock_origin not in {"local", "full"} for item in invoice.items
+    ):
+        raise HTTPException(409, "Aguardando a identificação da logística do pedido.")
+
+
 def confirm_invoice(db: Session, invoice: SalesInvoice) -> SalesInvoice:
     if invoice.status == InvoiceStatus.confirmed:
         return invoice
     if invoice.status != InvoiceStatus.draft:
         raise HTTPException(status_code=409, detail="Somente rascunhos podem ser confirmados")
+    _require_ml_stock_origin(invoice)
     for item in invoice.items:
+        if item.stock_origin == "full":
+            continue
         move_stock(
             db,
             product_id=item.product_id,
@@ -141,12 +151,17 @@ def cancel_invoice(db: Session, invoice: SalesInvoice) -> SalesInvoice:
     if invoice.status == InvoiceStatus.cancelled:
         return invoice
     if invoice.status == InvoiceStatus.confirmed:
+        _require_ml_stock_origin(invoice)
         for item in invoice.items:
+            if item.stock_origin == "full":
+                continue
             sale_movement = db.scalar(
                 select(StockMovement).where(
                     StockMovement.idempotency_key == f"invoice:{invoice.id}:item:{item.id}:confirm"
                 )
             )
+            if invoice.source == InvoiceSource.mercadolivre and not sale_movement:
+                continue
             move_stock(
                 db,
                 product_id=item.product_id,

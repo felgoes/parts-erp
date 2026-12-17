@@ -41,7 +41,7 @@
     </label>
     <label>Status
       <select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); load()">
-        <option value="">Todos</option><option value="pending">Recebimento pendente</option>
+        <option value="">Todos</option><option value="pending">Recebimento pendente</option><option value="in_transit">Em trânsito ao Full</option>
         <option value="received">Recebido no CD</option><option value="processing">Processamento em andamento</option>
         <option value="completed">Finalizado</option><option value="cancelled">Cancelado</option>
       </select>
@@ -112,13 +112,27 @@
             @if (item.physical_count !== null && item.physical_count !== undefined) { <small>Contagem física: {{ item.physical_count }} · diferença física: {{ item.physical_difference ?? "—" }}</small> } @else { <small>Contagem física não informada —</small> }
             @if (item.completion_difference !== null && item.completion_difference !== undefined) { <small>Diferença após conclusão: {{ item.completion_difference }}</small> }
             @if (item.discrepancy_note) { <small>{{ item.discrepancy_note }}</small> }
+            @if (item.separated_quantity > 0) {
+              <small>Separadas do local: {{ item.separated_quantity }} · Retornaram ao local: {{ item.returned_quantity }}</small>
+            }
+            @if (canEdit() && item.sku && (shipment.status === 'pending' || item.separated_quantity > item.returned_quantity)) {
+              <div class="event-form">
+                <label>Unidades a movimentar <input type="number" min="1" step="1" #stockUnits></label>
+                @if (shipment.status === 'pending' && item.declared_quantity > item.separated_quantity) {
+                  <button type="button" class="secondary" [disabled]="stockBusy()" (click)="changeRemessaStock(item, +stockUnits.value, 'separate')">Separar para o Full</button>
+                }
+                @if (item.separated_quantity > item.returned_quantity) {
+                  <button type="button" class="secondary" [disabled]="stockBusy()" (click)="changeRemessaStock(item, +stockUnits.value, 'return')">Confirmar retorno ao depósito</button>
+                }
+              </div>
+            }
           </div>
         }
       </div>
       @if (canEdit()) {
         <h3>Registrar etapa observada no painel</h3>
         <div class="event-form">
-          <select [(ngModel)]="eventForm.stage"><option value="pending">Recebimento pendente</option><option value="received">Recebido no CD</option><option value="processing">Processamento em andamento</option><option value="completed">Processamento finalizado</option><option value="cancelled">Cancelado</option></select>
+          <select [(ngModel)]="eventForm.stage"><option value="pending">Recebimento pendente</option><option value="in_transit">Em trânsito ao Full</option><option value="received">Recebido no CD</option><option value="processing">Processamento em andamento</option><option value="completed">Processamento finalizado</option><option value="cancelled">Cancelado</option></select>
           <input type="datetime-local" [(ngModel)]="eventForm.operational_at">
           <input placeholder="Nota / correção" [(ngModel)]="eventForm.note">
           <button class="secondary" (click)="addEvent()">Registrar</button>
@@ -156,7 +170,6 @@
     <article class="card"><small>Disponíveis</small><strong>{{ availableTotal() }}</strong></article>
     <article class="card"><small>Indisponíveis</small><strong>{{ unavailableTotal() }}</strong></article>
     <article class="card"><small>Armazenadas</small><strong>{{ storedTotal() }}</strong></article>
-    <article class="card"><small>Armazenadas</small><strong>{{ storedTotal() }}</strong></article>
   </div>
     @if (stockSummary().partial) { <p class="warning">Resumo parcial: {{ stockSummary().missing }} inventário(s) sem quantidade válida. Último saldo confirmado preservado.</p> }
   @if (loading()) { <p class="loading">Carregando estoque Full…</p> }
@@ -168,7 +181,8 @@
           <small>SKU {{ row.links[0]?.sku || '—' }} · {{ row.links[0]?.item_id || 'Anúncio pendente' }} {{ row.links[0]?.variation_id ? '· Variação ' + row.links[0].variation_id : '' }}</small>
           <small>inventory_id {{ row.inventory_id }} · {{ row.sync_status === 'ok' ? 'Leitura válida' : 'Atualização com pendência' }}{{ row.synced_at ? ' · ' + (row.synced_at | date:'dd/MM HH:mm':'America/Sao_Paulo':'pt-BR') : '' }}</small>
           @if (row.links[0]?.user_product_id) { <button class="secondary compact" (click)="checkReplenishment(row.links[0].user_product_id)">Consultar reposição sugerida</button> }
-          <small>inventory_id {{ row.inventory_id }} · {{ row.sync_status === 'ok' ? 'Leitura válida' : 'Atualização com pendência' }}{{ row.synced_at ? ' · ' + (row.synced_at | date:'dd/MM HH:mm':'America/Sao_Paulo':'pt-BR') : '' }}</small>
+          @if (row.stale && row.synced_at) { <small>Saldo desatualizado · exibindo a última leitura confirmada.</small> }
+          @if (row.operations_sync_status === 'error' || row.operations_sync_status === 'partial') { <small>Histórico de operações incompleto.</small> }
           <details><summary>Indisponibilidades ({{ row.not_available_quantity || 0 }})</summary>
             @for (detail of row.not_available_detail; track $index) {
               <p>{{ reason(detail) }} · {{ detail.quantity ?? detail.available_quantity ?? 'Quantidade não informada' }} @if (detail.condition) { · {{ detail.condition }} }</p>

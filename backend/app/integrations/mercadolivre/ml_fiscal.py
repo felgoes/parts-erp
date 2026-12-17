@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.mercadolivre import ml_support
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
+from app.integrations.mercadolivre.ml_order_logistics import LOGISTICS_KEY, REPLAY_KEY, shipment_logistic, uses_full
 from app.integrations.mercadolivre.ml_shipping import (
     sync_shipping_label,
     sync_shipping_status,
@@ -31,6 +32,7 @@ def sync_invoice_documents(
     order_id: str,
     invoice_id: str,
     order: dict[str, Any] | None = None,
+    *, notify: bool = True,
 ) -> int:
     del order  # Mantido para compatibilidade com chamadas antigas.
     client = MercadoLivreClient(db, account)
@@ -66,7 +68,8 @@ def sync_invoice_documents(
                 )
             )
     db.commit()
-    deliver_pending_notifications(db)
+    if notify:
+        deliver_pending_notifications(db)
     return saved
 
 
@@ -82,7 +85,8 @@ def issue_and_sync_invoice(
     client = MercadoLivreClient(db, account)
     fiscal_entries: list[dict[str, Any]] = []
     config = ml_support._automation_config(db)
-    auto_issue = record.status.lower() not in {"cancelled", "canceled"} and (
+    replay = bool((record.payload or {}).get(REPLAY_KEY))
+    auto_issue = not (replay or uses_full(record)) and record.status.lower() not in {"cancelled", "canceled"} and (
         force_issue
         or (
             config.auto_issue_invoice
@@ -102,7 +106,13 @@ def issue_and_sync_invoice(
 
         if not fiscal_entries and auto_issue and not record.external_invoice_id:
             if record.shipment_id:
-                sync_shipping_status(db, record, account)
+                shipment = sync_shipping_status(db, record, account)
+                if shipment_logistic(shipment, record.shipment_id, account.seller_id) == "fulfillment":
+                    record.payload = {
+                        **(record.payload or {}), LOGISTICS_KEY: {record.shipment_id: "fulfillment"},
+                    }
+                    record.fiscal_status = "pending"
+                    return
                 if record.shipping_status not in {"ready_to_ship", "shipped", "delivered"}:
                     record.fiscal_status = "waiting_release"
                     record.fiscal_error = None
@@ -120,7 +130,10 @@ def issue_and_sync_invoice(
         if first_id:
             record.external_invoice_id = str(first_id)
         if "authorized" in statuses:
-            sync_invoice_documents(db, account, record.external_order_id, str(record.invoice_id))
+            if replay:
+                sync_invoice_documents(db, account, record.external_order_id, str(record.invoice_id), notify=False)
+            else:
+                sync_invoice_documents(db, account, record.external_order_id, str(record.invoice_id))
             record.fiscal_status = "authorized"
         elif statuses:
             record.fiscal_status = sorted(statuses)[0]
@@ -155,12 +168,17 @@ def automate_order_documents(
         if config
         else getattr(ml_support.get_settings(), "mercadolivre_auto_download_label", True)
     )
-    if download_label:
+    replay = bool((record.payload or {}).get(REPLAY_KEY))
+    if replay or uses_full(record):
+        if record.label_status != "downloaded":
+            record.label_status = "not_applicable"
+    elif download_label:
         sync_shipping_label(db, record, connected_account)
     record.automation_updated_at = datetime.now(UTC)
     db.commit()
     db.refresh(record)
-    deliver_pending_notifications(db)
+    if not replay:
+        deliver_pending_notifications(db)
     return record
 
 

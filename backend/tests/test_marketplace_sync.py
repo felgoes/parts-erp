@@ -56,7 +56,7 @@ def test_order_webhook_creates_invoice_and_documents(db, monkeypatch, tmp_path):
         if path == "/orders/123/shipments":
             return {"id": 555}
         if path == "/shipments/555":
-            return {"id": 555, "status": "ready_to_ship"}
+            return {"id": 555, "status": "ready_to_ship", "logistic_type": "xd_drop_off"}
         if path == "/shipments/555/history":
             return []
         if path.startswith("/users/77/invoices/orders/123"):
@@ -122,10 +122,7 @@ def test_shipment_api_failure_marks_order_for_retry(db, monkeypatch):
         raise AssertionError(path)
 
     monkeypatch.setattr(MercadoLivreClient, "get", fake_get)
-    with pytest.raises(MercadoLivreError, match="temporariamente indisponível"):
-        sync_module.sync_order(db, account.seller_id, "/orders/123")
-
-    record = db.scalar(select(MarketplaceOrder).where(MarketplaceOrder.external_order_id == "123"))
+    record = sync_module.sync_order(db, account.seller_id, "/orders/123")
     assert record is not None
     assert record.sync_status == "error"
     assert "rastreio" in (record.sync_error or "")
@@ -399,7 +396,9 @@ def test_marketplace_cancellation_keeps_invoice_and_restores_stock_once(db, monk
         "buyer": {"id": 19, "first_name": "João", "last_name": "Cliente"},
         "order_items": [{"item": {"seller_sku": "CANCEL-001"}, "quantity": 1, "unit_price": 80}],
     }
-    monkeypatch.setattr(MercadoLivreClient, "get", lambda self, path, **kwargs: order)
+    replies = {"/orders/321": order, "/orders/321/shipments": [{"id": 555, "type": "forward"}],
+               "/shipments/555": {"id": 555, "logistic_type": "xd_drop_off"}, "/shipments/555/history": []}
+    monkeypatch.setattr(MercadoLivreClient, "get", lambda self, path, **kwargs: replies[path])
     monkeypatch.setattr(
         ml_support,
         "_automation_config",

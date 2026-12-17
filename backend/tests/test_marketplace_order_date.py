@@ -52,7 +52,17 @@ def test_marketplace_invoice_uses_original_order_date_on_create_and_resync(db, m
             {"item": {"seller_sku": "ORDER-DATE-001"}, "quantity": 1, "unit_price": 45}
         ],
     }
-    monkeypatch.setattr(MercadoLivreClient, "get", lambda self, path, **kwargs: order)
+    def get(self, path, **_kwargs):
+        if path == "/orders/123/shipments":
+            return [{"id": 555, "type": "forward"}]
+        if path == "/shipments/555":
+            return {"id": 555, "logistic_type": "xd_drop_off"}
+        if path == "/shipments/555/history":
+            return []
+        assert path == "/orders/123"
+        return order
+
+    monkeypatch.setattr(MercadoLivreClient, "get", get)
     monkeypatch.setattr(
         ml_orders,
         "automate_order_documents",

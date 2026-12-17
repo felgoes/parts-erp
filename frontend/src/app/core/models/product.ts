@@ -105,6 +105,12 @@ export interface ProductChannelMetadata {
   limits: { max_pictures?: number; max_title_length?: number; category_name?: string };
 }
 export interface ProductDetail extends Product {
+  full_stock?: {
+    inventory_id: string;
+    available_quantity: number | null;
+    synced_at: string | null;
+    stale: boolean;
+  }[];
   listings: ProductListing[];
 }
 export interface StockMovement {

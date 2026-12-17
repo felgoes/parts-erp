@@ -78,22 +78,30 @@ def is_cancelled(order: dict[str, Any]) -> bool:
     return str(order.get("status", "")).strip().lower() in {"cancelled", "canceled"}
 
 
-def order_shipment_id(
+def order_shipment_ids(
     client: MercadoLivreClient, order_id: str, order: dict[str, Any]
-) -> str | None:
-    """Read shipment IDs from the current hosted Orders view, with legacy fallback."""
+) -> list[str]:
+    """Read forward shipment IDs with a fallback to the legacy order field."""
     try:
         result = client.get(f"/orders/{order_id}/shipments", extra_headers={"x-new-domain": "true"})
         candidates = result if isinstance(result, list) else [result]
-        for candidate in candidates:
-            if isinstance(candidate, dict) and candidate.get("id"):
-                return str(candidate["id"])
+        ids = list(dict.fromkeys(
+            str(candidate["id"]) for candidate in candidates
+            if isinstance(candidate, dict) and str(candidate.get("id", "")).isdigit()
+            and candidate.get("type") in {None, "forward"}
+        ))
+        if ids:
+            return ids
     except MercadoLivreError:
         # Retain compatibility while an account/app migrates to the hosted view.
         pass
     shipping = order.get("shipping") or {}
     shipment_id = shipping.get("id") if isinstance(shipping, dict) else None
-    return str(shipment_id) if shipment_id else None
+    return [str(shipment_id)] if str(shipment_id).isdigit() else []
+
+
+def order_shipment_id(client: MercadoLivreClient, order_id: str, order: dict[str, Any]) -> str | None:
+    return next(iter(order_shipment_ids(client, order_id, order)), None)
 
 
 def _account(db: Session, seller_id: str) -> MarketplaceAccount:

@@ -22,7 +22,7 @@ from app.models import (
     User,
 )
 
-STAGES = {"pending", "received", "processing", "completed", "cancelled"}
+STAGES = {"pending", "in_transit", "received", "processing", "completed", "cancelled"}
 OFFICIAL_PANEL_HOSTS = {
     "mercadolivre.com.br",
     "www.mercadolivre.com.br",
@@ -62,6 +62,11 @@ class ShipmentIn(BaseModel):
         if value.tzinfo is None:
             raise ValueError("Informe o fuso horário da data.")
         return value.astimezone(UTC)
+
+
+class ShipmentStockIn(BaseModel):
+    quantity: int = Field(gt=0, le=1000000)
+    physical_return: bool = False
 
 
 class EventIn(BaseModel):
@@ -186,7 +191,7 @@ def _serialize_shipment(shipment: FullShipment, operations: list[FullOperation])
     shipment_ops = [
         operation
         for operation in operations
-        if operation.inbound_id == shipment.inbound_id
+        if shipment.inbound_id and operation.inbound_id == shipment.inbound_id
         and operation.operation_type.upper() == "INBOUND_RECEPTION"
     ]
     items = []
@@ -216,6 +221,8 @@ def _serialize_shipment(shipment: FullShipment, operations: list[FullOperation])
                 "sku": item.sku,
                 "product_name": item.product_name,
                 "declared_quantity": item.declared_quantity,
+                "separated_quantity": item.separated_quantity,
+                "returned_quantity": item.returned_quantity,
                 "confirmed_quantity": confirmed,
                 "available_received": available if matched else None,
                 "unavailable_received": unavailable if matched else None,

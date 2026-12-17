@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.integrations.mercadolivre import ml_questions
 from app.models import PushDevice, PushNotification, PushNotificationDismissal, PushPreference, User
 from app.schemas.common import (
     PushDeviceRegistration,
@@ -21,6 +22,10 @@ CATEGORIES = {
     "order_status": (
         "Status dos pedidos",
         "Pagamento, despacho, entrega, cancelamento e devolução.",
+    ),
+    ml_questions.CATEGORY: (
+        "Perguntas do Mercado Livre",
+        "Receba um push quando houver uma pergunta de anúncio para responder.",
     ),
     "fiscal": ("Notas e etiquetas", "Emissão ou falha de nota fiscal e etiqueta de envio."),
     "backup": ("Backups", "Conclusão ou falha no backup do ERP."),
@@ -45,7 +50,7 @@ def list_preferences(
             category=key,
             label=label,
             description=description,
-            enabled=saved[key].enabled if key in saved else True,
+            enabled=saved[key].enabled if key in saved else key != ml_questions.CATEGORY,
             sound=saved[key].sound if key in saved else "system",
         )
         for key, (label, description) in CATEGORIES.items()
@@ -104,7 +109,13 @@ def notification_history(
                     PushNotificationDismissal.user_id == user.id,
                 ),
             )
-            .where(PushNotificationDismissal.notification_id.is_(None))
+            .where(
+                PushNotificationDismissal.notification_id.is_(None),
+                or_(
+                    PushNotification.category != ml_questions.CATEGORY,
+                    ml_questions.subscribers().where(PushPreference.user_id == user.id).exists(),
+                ),
+            )
             .order_by(PushNotification.created_at.desc())
             .limit(max(1, min(limit, 100)))
         )

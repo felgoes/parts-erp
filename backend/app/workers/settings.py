@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
+from app.integrations.mercadolivre import ml_questions
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
 from app.integrations.mercadolivre.sync import (
     extract_invoice_order_ids,
@@ -40,6 +41,7 @@ from app.workers.marketplace_full import (
     process_full_stock_notification,
     sync_mercadolivre_full,
 )
+from app.workers.marketplace_questions import sync_mercadolivre_questions
 from app.workers.mercadopago import (
     sync_mp_payment, sync_mp_payments, sync_mp_recent, sync_mp_release_reports,
 )
@@ -57,6 +59,9 @@ def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str
         seller_id,
     )
     with SessionLocal() as db:
+        if topic == "questions":
+            ml_questions.process_notification(db, seller_id, resource)
+            return
         account = db.scalar(
             select(MarketplaceAccount).where(MarketplaceAccount.seller_id == seller_id)
         )
@@ -377,6 +382,7 @@ class WorkerSettings:
             second=20,
         ),
         *marketplace_full_cron_jobs,
+        cron(sync_mercadolivre_questions, minute=set(range(0, 60, 2)), second=10),
         *vehicle_market_cron_jobs,
         cron(sync_mp_recent, name="sync-mercadopago-recent", minute=set(range(0, 60, 5)), second=50),
         cron(sync_mp_release_reports, name="sync-mercadopago-release-reports", minute=set(range(60)), second=55),

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.integrations.mercadolivre import ml_questions
 from app.services.push_transport import _firebase_credentials, deliver as _deliver
 from app.models import (
     InvoiceDocument,
@@ -289,17 +290,23 @@ def deliver_pending_notifications(db: Session, only_id: str | None = None) -> in
             and device.user_id not in disabled_users
             and (audience_users is None or device.user_id in audience_users)
         ]
+        if notification.category == ml_questions.CATEGORY:
+            recipients = [device for device in recipients if device.user_id in preferences_by_user]
         if not recipients:
             notification.error = "Nenhum celular autorizado para receber notificações"
             continue
         notification.attempts += 1
         try:
+            if notification.category == ml_questions.CATEGORY and not ml_questions.still_pending(db, notification):
+                notification.status = "skipped"
+                notification.error = None
+                continue
             _deliver(credentials, recipients, notification, sound_by_user)
             notification.status = "sent"
             notification.error = None
             notification.sent_at = now
         except Exception as exc:  # noqa: BLE001 - never fail the marketplace worker
-            logger.exception("Could not send mobile sale notification")
+            logger.exception("Could not send mobile notification")
             notification.error = str(exc)[:1000]
             if notification.attempts >= MAX_ATTEMPTS:
                 notification.status = "failed"

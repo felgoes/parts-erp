@@ -10,7 +10,7 @@ import logging
 import re
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from app.core.request_security import (
     remember_once,
 )
 from app.db.session import get_db
+from app.integrations.mercadolivre.ml_questions import QUESTION_RESOURCE
 from app.models import MarketplaceAccount
 
 router = APIRouter(prefix="/integrations/mercadolivre", tags=["Mercado Livre"])
@@ -34,18 +35,20 @@ WEBHOOK_PROVIDER_LIMIT_PER_MINUTE = 600
 WEBHOOK_DEDUP_SECONDS = 60
 WEBHOOK_BUSY = "Muitas notificações agora; tente novamente em instantes"
 
-ML_TOPICS = {"orders_v2", "shipments", "payments", "invoices", "claims", "returns", "fbm_stock_operations"}
+ML_TOPICS = {"orders_v2", "shipments", "payments", "invoices", "claims", "returns", "fbm_stock_operations", "questions"}
 
 
 @router.post("/webhook", status_code=202)
 @router.post("/notifications", status_code=202)
-async def mercadolivre_webhook(request: Request) -> dict[str, bool]:
+async def mercadolivre_webhook(request: Request, response: Response) -> dict[str, bool]:
     payload = await read_json_object(request, WEBHOOK_MAX_BYTES)
     _enforce_webhook_limits(request, "mercadolivre")
     topic = str(payload.get("topic", ""))
     resource = str(payload.get("resource", ""))
     seller_id = str(payload.get("user_id", ""))
     _validate_mercadolivre_notification(topic, resource, seller_id)
+    if topic == "questions":
+        response.status_code = 200
     if not remember_once(
         f"webhook:mercadolivre:{topic}:{resource}:{seller_id}", WEBHOOK_DEDUP_SECONDS
     ):
@@ -117,6 +120,8 @@ def _validate_mercadolivre_notification(topic: str, resource: str, seller_id: st
         valid = bool(re.fullmatch(r"/orders/\d+", resource))
     elif topic == "fbm_stock_operations":
         valid = bool(re.fullmatch(r"/stock/fulfillment/operations/[0-9]{1,24}", resource))
+    elif topic == "questions":
+        valid = bool(QUESTION_RESOURCE.fullmatch(resource))
     elif topic == "invoices":
         valid = resource.startswith(f"/users/{seller_id}/invoices/")
     else:

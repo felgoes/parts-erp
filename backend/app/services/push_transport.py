@@ -12,6 +12,7 @@ import httpx
 import jwt
 
 from app.core.config import get_settings
+from app.integrations.mercadolivre.ml_questions import CATEGORY as QUESTIONS_CATEGORY
 from app.models import PushDevice, PushNotification
 
 logger = logging.getLogger(__name__)
@@ -102,14 +103,15 @@ def deliver(
         if sound not in SOUND_OPTIONS or (sound == "kaching" and device.sound_settings_version < 2):
             sound = "system"
         channel_id = "sales"
+        sound_category = "system" if notification.category == QUESTIONS_CATEGORY else notification.category
         if notification.data.get("type") == "ready_to_ship":
             channel_id = "parts_v1_sales_silent"
         elif (
             device.sound_settings_version >= 1
-            and notification.category in SOUND_CATEGORIES
+            and sound_category in SOUND_CATEGORIES
             and sound != "system"
         ):
-            channel_id = f"parts_v1_{notification.category}_{sound}"
+            channel_id = f"parts_v1_{sound_category}_{sound}"
         data = {
             key: str(notification.data[key])
             for key in ("type", "route", "invoice_id", "marketplace_order_id")

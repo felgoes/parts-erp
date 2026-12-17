@@ -1,3 +1,7 @@
+## 17/12/2026 — Push de perguntas do Mercado Livre
+
+O Parts ERP pode avisar no Android quando chegar uma pergunta de anúncio que ainda precisa de resposta. Controle o alerta na categoria **Perguntas do Mercado Livre**, nas preferências de notificações. [Commit implantado](https://github.com/felgoes/parts-erp/commit/9db29d4c96e963f9b2fe86a231a1d0557fe4794d)
+
 ## 14/12/2026 — Manutenção de componentes internos
 
 Componentes internos atualizados e diagnóstico de sincronização aprimorado. API, Nginx e verificações públicas do site e do ERP aprovados. [Commit implantado](https://github.com/felgoes/parts-erp/commit/8db994a2f8b53cdc6841e849934878810c4fbe49)

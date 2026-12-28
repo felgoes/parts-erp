@@ -8,6 +8,7 @@ As specs descrevem comportamento e critérios de aceite de cada item. A lista of
 
 ## Histórico
 
+- [P66 — Recuperação de vendas após indisponibilidade](p66-recuperacao-vendas-indisponibilidade.md) e [P68 — Backup após reconexão](p68-backup-apos-reconexao-google-drive.md) — entregues em produção em 28/12/2026 (`82c9324`).
 - [P31 — Configurações organizadas, IA compartilhada e Carros no Brasil](settings-ai-vehicle-market.md) — entregue em produção em 24/10/2026 (`f0d0d66`).
 - [P29/P30 — Cadastro da empresa e estudos orientados a mercado](company-profile-market-studies-v2.md) — entregue em produção em 24/10/2026 (`ac18ed9`).
 - [P28 — Endereço de destino e histórico de rastreio legível](p28-endereco-historico-rastreio.md) — entregue em produção em 24/10/2026 (`490e932`).

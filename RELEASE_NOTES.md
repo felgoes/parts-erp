@@ -1,3 +1,7 @@
+## 28/12/2026 — Recuperação de vendas e backup após reconexão
+
+O ERP retoma notificações pendentes e consulta pedidos do Mercado Livre após reiniciar, com reconciliação periódica para recuperar vendas feitas durante indisponibilidades. Reconectar o Google Drive solicita uma cópia automática em segundo plano; a política recorrente continua separada. Callback retorna à seção Backups. [Commit implantado](https://github.com/felgoes/parts-erp/commit/82c9324ffa1d6cebac9b3fcb6193a58506f7a2ac). Testes, HML autenticado, migração e verificações locais e públicas do site e ERP aprovados.
+
 ## 17/12/2026 — Vendas e estoque do Mercado Livre Full
 
 Pedidos Full entram nas vendas mesmo com o estoque local zerado. A ficha do produto mostra o disponível no Full ao lado do saldo local, e a remessa permite registrar separação e retorno físico no livro de estoque. [Commit implantado](https://github.com/felgoes/parts-erp/commit/2b093fa630c03b7364f2ed0e18ee3c851733e093)

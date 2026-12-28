@@ -160,7 +160,7 @@ def google_drive_callback(
     state: str | None = None,
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
-    destination = f"{str(get_settings().frontend_url).rstrip('/')}/settings"
+    destination = f"{str(get_settings().frontend_url).rstrip('/')}/settings/backups"
     if error or not code or not state:
         return RedirectResponse(f"{destination}?drive_error=cancelled")
     try:

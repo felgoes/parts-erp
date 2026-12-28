@@ -43,3 +43,21 @@ O host público `erp.goesautoparts.com.br` encaminha `/api/` para a API do ERP. 
 - Documento fiscal: caminho `xml_location` ou `danfe_location` retornado pela consulta de nota
 
 Documentação oficial: [gestão e consulta de notas fiscais](https://developers.mercadolivre.com.br/pt_br/obtendo-nota-fiscal), [pedidos](https://developers.mercadolivre.com.br/pt_br/gerenciamento-de-vendas) e [dados de faturação](https://developers.mercadolivre.com.br/pt_br/faturamento).
+
+
+### Recuperação após indisponibilidade
+
+As notificações do Mercado Livre são confirmadas com HTTP 200 depois de gravadas
+no banco. Redis acelera a execução; se a fila estiver indisponível, o worker retoma
+os recebimentos salvos. Uma atualização que chegar durante o processamento mantém
+uma revisão pendente. Falhas usam espera crescente e não são descartadas ao atingir
+o limite de tentativas de um job.
+
+Ao iniciar e a cada dois minutos, o worker procura pedidos criados ou alterados
+na API oficial. A primeira execução verifica 30 dias; as próximas usam o progresso
+persistido, com sobreposição de duas horas e janelas diárias paginadas. A descoberta
+só avança depois de persistir a janela inteira. A conclusão comercial é confirmada
+separadamente pela caixa de entrada, reutilizando o fluxo de pedido/fatura/estoque.
+A busca respeita a retenção da origem (até 12 meses); retomadas se limitam a 364 dias.
+Uma página incompleta, inconsistente ou janela acima de 1000 resultados conserva a
+pendência, sem marcar cobertura concluída.

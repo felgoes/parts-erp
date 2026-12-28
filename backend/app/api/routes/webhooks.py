@@ -6,6 +6,7 @@ notificação repetida não entra duas vezes na fila. O worker nunca confia no p
 reconsulta o recurso no provedor com a credencial da conta.
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -21,7 +22,8 @@ from app.core.request_security import (
     read_json_object,
     remember_once,
 )
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
+from app.services.marketplace_inbox import receive
 from app.integrations.mercadolivre.ml_questions import QUESTION_RESOURCE
 from app.models import MarketplaceAccount
 
@@ -38,8 +40,8 @@ WEBHOOK_BUSY = "Muitas notificações agora; tente novamente em instantes"
 ML_TOPICS = {"orders_v2", "shipments", "payments", "invoices", "claims", "returns", "fbm_stock_operations", "questions"}
 
 
-@router.post("/webhook", status_code=202)
-@router.post("/notifications", status_code=202)
+@router.post("/webhook", status_code=200)
+@router.post("/notifications", status_code=200)
 async def mercadolivre_webhook(request: Request, response: Response) -> dict[str, bool]:
     payload = await read_json_object(request, WEBHOOK_MAX_BYTES)
     _enforce_webhook_limits(request, "mercadolivre")
@@ -47,24 +49,21 @@ async def mercadolivre_webhook(request: Request, response: Response) -> dict[str
     resource = str(payload.get("resource", ""))
     seller_id = str(payload.get("user_id", ""))
     _validate_mercadolivre_notification(topic, resource, seller_id)
-    if topic == "questions":
-        response.status_code = 200
-    if not remember_once(
-        f"webhook:mercadolivre:{topic}:{resource}:{seller_id}", WEBHOOK_DEDUP_SECONDS
-    ):
-        return {"accepted": True}
-    received_at = time.monotonic()
-    queue = await get_queue_pool()
-    job = await queue.enqueue_job("process_mercadolivre_notification", topic, resource, seller_id)
-    logger.info(
-        "webhook accepted provider=mercadolivre topic=%s resource=%s seller_id=%s "
-        "queue_ms=%.1f job_id=%s",
-        topic,
-        resource,
-        seller_id,
-        (time.monotonic() - received_at) * 1000,
-        getattr(job, "job_id", "unknown"),
-    )
+    response.status_code = 200
+    def persist():
+        with SessionLocal() as db:
+            return receive(db, topic, resource, seller_id)
+    # Receipt is durable before acknowledging; Redis is only an acceleration path.
+    key = await asyncio.to_thread(persist)
+    if key:
+        try:
+            async def enqueue():
+                queue = await get_queue_pool()
+                await queue.enqueue_job("process_stored_mercadolivre_notification", key,
+                                        _job_id=f"marketplace-inbox:{key}")
+            await asyncio.wait_for(enqueue(), timeout=0.5)
+        except Exception:
+            logger.warning("marketplace receipt persisted; queue deferred")
     return {"accepted": True}
 
 

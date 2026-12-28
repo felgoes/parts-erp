@@ -4,7 +4,7 @@ import time as clock
 from datetime import datetime
 from typing import Any
 
-from arq import cron
+from arq import cron, func
 from arq.connections import RedisSettings
 from sqlalchemy import select
 
@@ -43,6 +43,7 @@ from app.workers.marketplace_full import (
     queue_full_stock_refresh,
     sync_mercadolivre_full,
 )
+from app.workers.marketplace_recovery import marketplace_recovery_cron_jobs, process_stored_mercadolivre_notification
 from app.workers.marketplace_questions import sync_mercadolivre_questions
 from app.workers.mercadopago import (
     sync_mp_payment, sync_mp_payments, sync_mp_recent, sync_mp_release_reports,
@@ -330,6 +331,7 @@ async def retry_pending_push_notifications(ctx: dict[str, Any]) -> int:
 class WorkerSettings:
     functions = [
         process_mercadolivre_notification,
+        func(process_stored_mercadolivre_notification, keep_result=0),
         sync_mercadolivre_account,
         sync_dashboard_marketplace_orders,
         sync_shopee_account,
@@ -373,7 +375,7 @@ class WorkerSettings:
         ),
         cron(
             scheduled_google_drive_backup,
-            name="scheduled-google-drive-backup",
+            name="scheduled-google-drive-backup", run_at_startup=True, timeout=600,
             minute=set(range(60)),
             hour=set(range(24)),
             second=45,
@@ -386,6 +388,7 @@ class WorkerSettings:
             second=20,
         ),
         *marketplace_full_cron_jobs,
+        *marketplace_recovery_cron_jobs,
         cron(sync_mercadolivre_questions, minute=set(range(0, 60, 2)), second=10),
         *vehicle_market_cron_jobs,
         cron(sync_mp_recent, name="sync-mercadopago-recent", minute=set(range(0, 60, 5)), second=50),

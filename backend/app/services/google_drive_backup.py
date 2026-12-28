@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from fcntl import LOCK_EX, LOCK_NB, LOCK_UN, flock
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -71,10 +72,16 @@ def exchange_code(settings_row: ErpSettings, code: str) -> None:
     refresh_token = response.json().get("refresh_token")
     if not refresh_token:
         raise ValueError("Google não retornou refresh token; autorize novamente com consentimento")
-    settings_row.encrypted_drive_refresh_token = encrypt_secret(str(refresh_token))
     # A conexão é validada no momento em que é configurada: sem isso o ERP marcaria o
     # backup como pronto e a primeira falha só apareceria no dia seguinte.
-    validate_drive_access(settings_row)
+    access_token = response.json().get("access_token")
+    if not access_token:
+        raise ValueError("Google não retornou access token")
+    validate_drive_access(settings_row, access_token=str(access_token))
+    settings_row.encrypted_drive_refresh_token = encrypt_secret(str(refresh_token))
+    settings_row.backup_requested_at = datetime.now(UTC)
+    settings_row.backup_attempts_today = 0
+    settings_row.backup_attempts_date = None
     settings_row.backup_last_status = "ready"
     settings_row.backup_last_error = None
     settings_row.backup_last_error_code = None
@@ -95,10 +102,10 @@ def _access_token(settings_row: ErpSettings) -> str:
     return str(response.json()["access_token"])
 
 
-def validate_drive_access(settings_row: ErpSettings) -> None:
+def validate_drive_access(settings_row: ErpSettings, *, access_token: str | None = None) -> None:
     """Confirma que a autorização recém-obtida realmente alcança o Drive."""
     try:
-        token = _access_token(settings_row)
+        token = access_token or _access_token(settings_row)
         response = httpx.get(
             "https://www.googleapis.com/drive/v3/files",
             headers={"Authorization": f"Bearer {token}"},
@@ -170,7 +177,33 @@ def _upload_snapshot(token: str, settings_row: ErpSettings, snapshot: Path, file
     response.raise_for_status()
 
 
-def run_backup(db: Session) -> str:
+def run_backup(db: Session, *, scheduled: bool = False) -> str | None:
+    from app.services.backup_recovery import backup_due, record_backup_attempt
+
+    directory = local_backup_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    lock_path = directory / ".backup.lock"
+    with lock_path.open("a") as lock:
+        lock_path.chmod(0o600)
+        try:
+            flock(lock, LOCK_EX | LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Já existe um backup em andamento") from exc
+        try:
+            # Another caller may have completed while this job was queued.
+            db.expire_all()
+            settings_row = db.get(ErpSettings, "global")
+            if scheduled and (not settings_row or not backup_due(settings_row)):
+                return None
+            if scheduled:
+                record_backup_attempt(settings_row)
+                db.commit()
+            return _run_backup(db)
+        finally:
+            flock(lock, LOCK_UN)
+
+
+def _run_backup(db: Session) -> str:
     settings_row = db.scalar(select(ErpSettings).where(ErpSettings.id == "global"))
     if not settings_row or not settings_row.encrypted_drive_refresh_token:
         raise RuntimeError("Google Drive ainda não está conectado")

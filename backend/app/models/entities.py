@@ -79,3 +79,5 @@ from app.models.vehicle_market import (  # noqa: F401
     VehicleMarketRecord,
     VehicleMarketSnapshot,
 )
+
+from app.models.marketplace_recovery import MarketplaceInbox, MarketplaceRecovery  # noqa: F401

@@ -1,3 +1,7 @@
+## 28/12/2026 — Atualização das integrações e do aplicativo
+
+Componentes internos, autorizações de integração e abertura de documentos aprimorados. APK 1.24 publicado com a assinatura da versão anterior; após atualizar, ative novamente a digital no perfil. [Commit implantado](https://github.com/felgoes/parts-erp/commit/27102942dfb09b74682d35001c791de095902ec6). Testes, HML autenticado, migração e verificações locais e HTTPS do ERP e site aprovados. Instalação e biometria em aparelho real ainda precisam de validação.
+
 ## 28/12/2026 — Recuperação de vendas e backup após reconexão
 
 O ERP retoma notificações pendentes e consulta pedidos do Mercado Livre após reiniciar, com reconciliação periódica para recuperar vendas feitas durante indisponibilidades. Reconectar o Google Drive solicita uma cópia automática em segundo plano; a política recorrente continua separada. Callback retorna à seção Backups. [Commit implantado](https://github.com/felgoes/parts-erp/commit/82c9324ffa1d6cebac9b3fcb6193a58506f7a2ac). Testes, HML autenticado, migração e verificações locais e públicas do site e ERP aprovados.

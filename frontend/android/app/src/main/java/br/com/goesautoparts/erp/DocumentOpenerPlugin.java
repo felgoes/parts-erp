@@ -14,13 +14,22 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.net.URI;
+import java.util.UUID;
 
 @CapacitorPlugin(name = "DocumentOpener")
 public class DocumentOpenerPlugin extends Plugin {
     @PluginMethod
     public void openUrl(PluginCall call) {
         String url = call.getString("url");
-        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+        try {
+            URI target = new URI(url == null ? "" : url);
+            if (!"https".equals(target.getScheme()) || !"erp.goesautoparts.com.br".equals(target.getHost()) ||
+                target.getUserInfo() != null || (target.getPort() != -1 && target.getPort() != 443) ||
+                !target.getPath().startsWith("/api/v1/invoices/documents/public/")) {
+                throw new IllegalArgumentException("Destino inválido");
+            }
+        } catch (Exception invalid) {
             call.reject("Link de documento inválido");
             return;
         }
@@ -39,13 +48,16 @@ public class DocumentOpenerPlugin extends Plugin {
         String encoded = call.getString("base64");
         String mimeType = call.getString("mimeType", "application/octet-stream");
         String fileName = call.getString("fileName", "documento");
-        if (encoded == null || encoded.isBlank()) {
+        if (encoded == null || encoded.isBlank() || encoded.length() > 28 * 1024 * 1024) {
             call.reject("Conteúdo do documento ausente");
             return;
         }
         try {
             String safeName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
-            File file = new File(getContext().getCacheDir(), safeName);
+            if (safeName.isBlank() || safeName.equals(".") || safeName.equals("..")) safeName = "documento";
+            File directory = new File(getContext().getCacheDir(), "documents");
+            if (!directory.isDirectory() && !directory.mkdirs()) throw new IllegalStateException("Cache indisponível");
+            File file = new File(directory, UUID.randomUUID() + "_" + safeName);
             byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
             try (FileOutputStream output = new FileOutputStream(file)) {
                 output.write(bytes);

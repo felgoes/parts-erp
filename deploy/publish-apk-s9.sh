@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ $# -eq 1 && -s "$1" ]] || { echo "Uso: $0 /caminho/PartsERP-versao-push.apk" >&2; exit 2; }
@@ -11,7 +12,8 @@ git -C "$ROOT_DIR" fetch --quiet origin main
 AAPT="${AAPT:-$(command -v aapt || true)}"
 APKSIGNER="${APKSIGNER:-$(command -v apksigner || true)}"
 [[ -x "$AAPT" && -x "$APKSIGNER" ]] || { echo "Defina AAPT e APKSIGNER com as ferramentas do Android SDK." >&2; exit 1; }
-BADGING="$("$AAPT" dump badging "$APK" | sed -n "1p")"
+BADGING_OUTPUT="$("$AAPT" dump badging "$APK")"
+BADGING="${BADGING_OUTPUT%%$'\n'*}"
 PACKAGE="$(printf '%s\n' "$BADGING" | sed -nE "s/^package: name='([^']+)'.*/\1/p")"
 VERSION="$(printf '%s\n' "$BADGING" | sed -nE "s/.*versionName='([^']+)'.*/\1/p")"
 VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -nE "s/.*versionCode='([^']+)'.*/\1/p")"
@@ -49,14 +51,33 @@ S9_USER="${S9_USER:-deploy-user}"
 S9_PORT="${S9_PORT:-8022}"
 S9_APP_DIR="${S9_APP_DIR:-parts-erp}"
 REMOTE="$S9_USER@$S9_HOST"
-SSH_OPTS=(-p "$S9_PORT" -o BatchMode=yes -o ConnectTimeout=10)
-SCP_OPTS=(-P "$S9_PORT" -o BatchMode=yes -o ConnectTimeout=10)
+SSH_OPTS=(-p "$S9_PORT" -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes)
+SCP_OPTS=(-P "$S9_PORT" -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes)
 if [[ -n "${S9_IDENTITY_FILE:-}" ]]; then
   SSH_OPTS+=(-i "$S9_IDENTITY_FILE")
   SCP_OPTS+=(-i "$S9_IDENTITY_FILE")
 fi
+REFERENCE_DIR="$(mktemp -d)"
+trap 'rm -f "$MANIFEST" "$REFERENCE_DIR/latest.apk" "$REFERENCE_DIR/latest.json"; rmdir "$REFERENCE_DIR"' EXIT
+scp -q "${SCP_OPTS[@]}" "$REMOTE:$S9_APP_DIR/data/apks/latest.apk" "$REFERENCE_DIR/latest.apk"
+scp -q "${SCP_OPTS[@]}" "$REMOTE:$S9_APP_DIR/data/apks/latest.json" "$REFERENCE_DIR/latest.json"
+PREVIOUS_SIGNATURE="$("$APKSIGNER" verify --print-certs "$REFERENCE_DIR/latest.apk" | awk '/Signer #1 certificate SHA-256 digest:/ { print $NF; exit }')"
+[[ "$SIGNATURE" == "$PREVIOUS_SIGNATURE" ]] || { echo "Assinatura diferente do APK publicado; atualização impedida." >&2; exit 1; }
+[[ "$BADGING_OUTPUT" != *application-debuggable* ]] || { echo "APK precisa ser release sem debug." >&2; exit 1; }
+python3 - "$REFERENCE_DIR" "$VERSION_CODE" "$HASH" <<'CHECK'
+import hashlib, json, sys
+from pathlib import Path
+folder, code, digest = Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+previous = json.loads((folder / "latest.json").read_text())
+actual = hashlib.sha256((folder / "latest.apk").read_bytes()).hexdigest()
+if actual != previous["sha256"] or previous["package"] != "br.com.goesautoparts.erp":
+    raise SystemExit("Referência Android inconsistente; publicação impedida.")
+if code < previous["version_code"] or (code == previous["version_code"] and digest != actual):
+    raise SystemExit("Versão Android precisa avançar; publicação impedida.")
+CHECK
 ssh "${SSH_OPTS[@]}" "$REMOTE" bash -s -- "$S9_APP_DIR" <<'PREP'
 set -euo pipefail
+umask 077
 APP="$(realpath -m "$HOME/$1")"
 [[ "$APP" == "$HOME"/* && "$APP" != "$HOME" ]]
 mkdir -p "$APP/data/apks"
@@ -65,6 +86,7 @@ scp "${SCP_OPTS[@]}" "$APK" "$REMOTE:$S9_APP_DIR/data/apks/$STAGE"
 scp "${SCP_OPTS[@]}" "$MANIFEST" "$REMOTE:$S9_APP_DIR/data/apks/$MANIFEST_STAGE"
 ssh "${SSH_OPTS[@]}" "$REMOTE" bash -s -- "$S9_APP_DIR" "$STAGE" "$MANIFEST_STAGE" "$TARGET" "$HASH" <<'PUBLISH'
 set -euo pipefail
+umask 077
 APP="$(realpath -m "$HOME/$1")"
 [[ "$APP" == "$HOME"/* && "$APP" != "$HOME" ]]
 DIR="$APP/data/apks"

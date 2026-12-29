@@ -94,6 +94,7 @@ export class MarketplaceApi {
   connectMarketplace(): Observable<{ authorization_url: string }> {
     return this.http.get<{ authorization_url: string }>(
       `${this.base}/integrations/mercadolivre/connect`,
+      { withCredentials: true },
     );
   }
 
@@ -107,15 +108,26 @@ export class MarketplaceApi {
     return this.http.put<ShopeeConfig>(this.base + '/integrations/shopee/config', payload);
   }
   connectShopee(): Observable<{ authorization_url: string }> {
-    return this.http.get<{ authorization_url: string }>(this.base + '/integrations/shopee/connect');
+    return this.http.get<{ authorization_url: string }>(
+      this.base + '/integrations/shopee/connect',
+      { withCredentials: true },
+    );
   }
-  mercadoPagoStatus() { return this.mercadoPago.status(); }
-  mercadoPagoConfig() { return this.mercadoPago.config(); }
+  mercadoPagoStatus() {
+    return this.mercadoPago.status();
+  }
+  mercadoPagoConfig() {
+    return this.mercadoPago.config();
+  }
   saveMercadoPagoConfig(payload: import('../models').MercadoPagoConfigUpdate) {
     return this.mercadoPago.saveConfig(payload);
   }
-  connectMercadoPago() { return this.mercadoPago.connect(); }
-  disconnectMercadoPago() { return this.mercadoPago.disconnect(); }
+  connectMercadoPago() {
+    return this.mercadoPago.connect();
+  }
+  disconnectMercadoPago() {
+    return this.mercadoPago.disconnect();
+  }
   syncMercadoPago(startDate: string, endDate: string) {
     return this.mercadoPago.sync(startDate, endDate);
   }
@@ -125,5 +137,4 @@ export class MarketplaceApi {
   mercadoPagoOverview(startDate: string, endDate: string) {
     return this.mercadoPago.overview(startDate, endDate);
   }
-
 }

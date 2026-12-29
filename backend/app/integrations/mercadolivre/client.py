@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -114,6 +114,13 @@ class MercadoLivreClient:
             return self.refresh_access_token()
         return decrypt_secret(self.account.encrypted_access_token)
 
+    def _api_path(self, path: str) -> str:
+        target = urlsplit(urljoin(self.api_url.rstrip("/") + "/", path))
+        origin = urlsplit(self.api_url)
+        if (target.scheme, target.netloc) != (origin.scheme, origin.netloc) or target.username or "\\" in path:
+            raise MercadoLivreError("Destino de API inválido")
+        return target.geturl()
+
     def get(
         self, path: str, extra_headers: dict[str, str] | None = None
     ) -> dict[str, Any] | list[Any]:
@@ -121,13 +128,13 @@ class MercadoLivreClient:
         if extra_headers:
             headers.update(extra_headers)
         with self._client() as client:
-            response = client.get(path, headers=headers)
+            response = client.get(self._api_path(path), headers=headers)
         self._raise(response)
         return cast(dict[str, Any] | list[Any], response.json())
 
     def get_with_headers(self, path: str) -> tuple[dict[str, Any] | list[Any], dict[str, str]]:
         with self._client() as client:
-            response = client.get(path, headers={"Authorization": f"Bearer {self.access_token()}"})
+            response = client.get(self._api_path(path), headers={"Authorization": f"Bearer {self.access_token()}"})
         self._raise(response)
         return cast(dict[str, Any] | list[Any], response.json()), dict(response.headers)
 
@@ -141,7 +148,7 @@ class MercadoLivreClient:
         if extra_headers:
             headers.update(extra_headers)
         with self._client() as client:
-            response = client.put(path, json=payload, headers=headers)
+            response = client.put(self._api_path(path), json=payload, headers=headers)
         self._raise(response)
         if response.status_code == 204 or not response.content:
             return {}
@@ -150,7 +157,7 @@ class MercadoLivreClient:
     def post(self, path: str, payload: dict[str, Any]) -> dict[str, Any] | list[Any]:
         with self._client() as client:
             response = client.post(
-                path,
+                self._api_path(path),
                 json=payload,
                 headers={"Authorization": f"Bearer {self.access_token()}"},
             )
@@ -168,12 +175,16 @@ class MercadoLivreClient:
         return cast(dict[str, Any], response.json())
 
     def download(self, path: str) -> bytes:
-        absolute = path if path.startswith("http") else urljoin(self.api_url, path)
-        response = httpx.get(
-            absolute,
-            headers={"Authorization": f"Bearer {self.access_token()}"},
-            timeout=60.0,
-        )
+        absolute = urljoin(self.api_url.rstrip("/") + "/", path)
+        target = urlsplit(absolute)
+        origin = urlsplit(self.api_url)
+        same_origin = (target.scheme, target.netloc) == (origin.scheme, origin.netloc)
+        trusted = any(target.hostname == domain or (target.hostname or "").endswith("." + domain)
+                      for domain in ("mercadolibre.com", "mercadolivre.com.br", "mlstatic.com"))
+        if target.scheme != "https" or target.username or target.password or "\\" in path or not (same_origin or trusted) or target.port not in (None, 443):
+            raise MercadoLivreError("Destino do documento inválido")
+        headers = {"Authorization": f"Bearer {self.access_token()}"} if same_origin else {}
+        response = httpx.get(absolute, headers=headers, timeout=60.0, follow_redirects=False)
         self._raise(response)
         return response.content
 

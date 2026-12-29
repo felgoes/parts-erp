@@ -4,7 +4,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -13,7 +13,7 @@ from app.api.deps import require_permission
 from app.core.config import get_settings
 from app.core.permissions import Permission
 from app.core.queue import get_queue_pool
-from app.core.security import decode_token, encrypt_secret
+from app.core.security import encrypt_secret
 from app.db.session import get_db
 from app.integrations.mercadolivre.client import MercadoLivreClient, MercadoLivreError
 from app.models import (
@@ -30,6 +30,7 @@ from app.schemas.common import (
     MarketplaceOrderOut,
     MarketplaceStatus,
 )
+from app.services import oauth_attempts
 from app.services.invoice_tracking import attach_invoice_tracking
 from app.services.shipping_destination_refresh import refresh_shipping_destination
 from app.services.shipping_route import load_shipping_route
@@ -116,6 +117,7 @@ def update_config(
 
 @router.get("/connect")
 def connect(
+    response: Response,
     db: Session = Depends(get_db),
     user: User = Depends(require_permission(Permission.INTEGRATION_CONFIG)),
 ) -> dict[str, str]:
@@ -127,12 +129,7 @@ def connect(
     )
     if not client_id or not configured_secret:
         raise HTTPException(status_code=503, detail="Credenciais do Mercado Livre não configuradas")
-    now = datetime.now(UTC)
-    state = jwt.encode(
-        {"sub": user.id, "type": "ml_oauth", "iat": now, "exp": now + timedelta(minutes=10)},
-        settings.secret_key.get_secret_value(),
-        algorithm="HS256",
-    )
+    state = oauth_attempts.begin(db, user, "ml", response)
     query = urlencode(
         {
             "response_type": "code",
@@ -146,12 +143,10 @@ def connect(
 
 
 @router.get("/callback")
-async def callback(code: str, state: str, db: Session = Depends(get_db)) -> RedirectResponse:
+async def callback(request: Request, code: str, state: str, db: Session = Depends(get_db)) -> RedirectResponse:
     settings = get_settings()
     try:
-        payload = decode_token(state)
-        if payload.get("type") != "ml_oauth":
-            raise jwt.InvalidTokenError
+        oauth_attempts.consume(db, "ml", state, request)
         tokens = MercadoLivreClient(db).exchange_code(code)
         if not tokens.get("refresh_token"):
             raise MercadoLivreError(

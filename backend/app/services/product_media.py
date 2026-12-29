@@ -14,13 +14,13 @@ def store_product_image(contents: bytes) -> tuple[str, int, int]:
     if not contents or len(contents) > MAX_IMAGE_BYTES:
         raise ValueError("Cada foto deve ter até 10 MB")
     try:
-        with Image.open(BytesIO(contents)) as probe:
+        with Image.open(BytesIO(contents), formats=["JPEG", "PNG", "WEBP"]) as probe:
             if probe.format not in {"JPEG", "PNG", "WEBP"}:
                 raise ValueError("Formato inválido. Use JPG, PNG ou WebP")
             if probe.width * probe.height > MAX_IMAGE_PIXELS:
                 raise ValueError("A foto excede o limite de 25 megapixels")
             probe.verify()
-        with Image.open(BytesIO(contents)) as source:
+        with Image.open(BytesIO(contents), formats=["JPEG", "PNG", "WEBP"]) as source:
             image = ImageOps.exif_transpose(source)
             if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
                 rgba = image.convert("RGBA")

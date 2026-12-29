@@ -84,7 +84,7 @@ def _ocr_image_or_pdf(value: Any, pdf: bool = False) -> str:
             images = sorted(Path(td).glob("page-*.png"))
         else:
             try:
-                with Image.open(io.BytesIO(value)) as opened:
+                with Image.open(io.BytesIO(value), formats=["JPEG", "PNG"]) as opened:
                     if opened.width * opened.height > 30_000_000:
                         raise ValueError("A imagem excede o limite de 30 megapixels.")
                     image = ImageOps.exif_transpose(opened).convert("RGB")

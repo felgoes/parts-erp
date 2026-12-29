@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 for name in S9_HOST S9_USER S9_PORT S9_APP_DIR S9_IDENTITY_FILE; do
   [[ -n "${!name:-}" && "${!name}" != *CHANGE_ME* ]] || { echo "Configuração de conexão ausente. Consulte as instruções privadas locais." >&2; exit 2; }
@@ -27,19 +28,40 @@ test -s "$LOCAL_STAGE/site/index.html" && test -f "$LOCAL_STAGE/source/backend/a
 find "$LOCAL_STAGE/site" -maxdepth 1 -type f -name 'main-*.js' -size +0c -print -quit | grep -q . || { echo "Build sem bundle principal." >&2; exit 1; }
 find "$LOCAL_STAGE/site" -maxdepth 1 -type f -name 'chunk-*.js' -size +0c -print -quit | grep -q . || { echo "Build sem chunks JavaScript." >&2; exit 1; }
 ssh "${SSH_OPTS[@]}" "$REMOTE" bash -s -- "$S9_APP_DIR" "$STAGE" <<\PREP
-set -euo pipefail; [[ "$2" =~ ^\.deploy-[a-f0-9]+$ ]]
+set -euo pipefail
+umask 077; [[ "$2" =~ ^\.deploy-[a-f0-9]+$ ]]
 APP="$(realpath -m "$HOME/$1")"; [[ "$APP" == "$HOME"/* && "$APP" != "$HOME" ]]
 mkdir -p "$APP/data/$2"
 PREP
 tar -C "$LOCAL_STAGE" -cf - . | ssh "${SSH_OPTS[@]}" "$REMOTE" "tar -xf - -C \$HOME/$S9_APP_DIR/data/$STAGE"
 ssh "${SSH_OPTS[@]}" "$REMOTE" bash -s -- "$S9_APP_DIR" "$STAGE" "$VERSION" <<\DEPLOY
 set -euo pipefail
+umask 077
 APP="$(realpath -m "$HOME/$1")"; STAGE="$2"; VERSION="$3"; [[ "$APP" == "$HOME"/* && "$APP" != "$HOME" ]]
 [[ "$STAGE" =~ ^\.deploy-[a-f0-9]+$ ]]; S="$APP/data/$STAGE/source"; WEB="$APP/data/$STAGE/site"
 [[ -s "$WEB/index.html" && -f "$S/backend/app/main.py" ]]
 cd "$APP"
 V="$APP/backend/.venv-termux"
 [[ -x "$V/bin/python" ]] || { echo "Virtualenv Termux não encontrado; abortando antes da parada." >&2; exit 1; }
+# Preserve the locally configured site root; generated configuration never enters Git.
+"$V/bin/python" - "$APP" "$S" <<'RENDER'
+import os, re, sys
+from pathlib import Path
+app, stage = map(Path, sys.argv[1:])
+live = (app / "deploy/termux/nginx.conf").read_text()
+roots = re.findall(r"^\s*root\s+([^;]+);", live, re.M)
+site_roots = [value.strip() for value in roots if "frontend/dist/frontend/browser" not in value]
+if len(set(site_roots)) != 1:
+    raise SystemExit("Raiz do site não identificada; configuração preservada.")
+template = (stage / "deploy/termux/nginx.conf.in").read_text()
+for key, value in {"__APP_DIR__": str(app), "__PREFIX__": os.environ["PREFIX"], "__SITE_ROOT__": site_roots[0]}.items():
+    if not re.fullmatch(r"/[A-Za-z0-9_./-]+", value):
+        raise SystemExit("Caminho de configuração inválido.")
+    template = template.replace(key, value)
+template = template.replace(str(app / "deploy/termux/headers.conf"), str(stage / "deploy/termux/headers.conf"))
+(stage / "deploy/termux/nginx.conf").write_text(template)
+RENDER
+nginx -t -c "$S/deploy/termux/nginx.conf"
 # O pré-voo precisa importar o pacote novo, não o código que ainda está na pasta viva.
 # O diretório de trabalho continua em backend/ para carregar o .env local.
 (cd "$APP/backend" && "$V/bin/python" -c "import sys; sys.path.insert(0, '$S/backend'); import app.main")
@@ -71,12 +93,14 @@ mv "$APP/frontend/dist/frontend" "$APP/data/backups/frontend-pre-$NOW"
 mkdir -p "$APP/frontend/dist/frontend/browser"
 cp -a "$WEB/." "$APP/frontend/dist/frontend/browser/"
 cp -a "$S/deploy/." "$APP/deploy/"
+sed -i "s|$S/deploy/termux/headers.conf|$APP/deploy/termux/headers.conf|g" "$APP/deploy/termux/nginx.conf"
 mkdir -p "$HOME/.termux/boot"
 cp "$APP/deploy/termux/boot-parts-erp" "$HOME/.termux/boot/parts-erp"
 chmod +x "$HOME/.termux/boot/parts-erp"
 chmod 600 backend/.env
 if [[ -f deploy/termux/redis.conf.in ]]; then sed "s|__APP_DIR__|$APP|g" deploy/termux/redis.conf.in >deploy/termux/redis.conf; fi
 chmod +x deploy/termux/*.sh; (cd backend && "$V/bin/alembic" upgrade heads)
+(cd backend && "$V/bin/python" -m app.core.safe_logging "$APP/data/logs")
 PARTS_ERP_DIR="$APP" bash deploy/termux/start.sh
 [[ "$(curl --fail --silent http://127.0.0.1:8000/health)" == "{\"status\":\"ok\"}" ]]; curl --fail --silent http://127.0.0.1:8080/ >/dev/null
 rm -rf "$S"; echo "Origin atualizado: $VERSION; aguardando verificações públicas."

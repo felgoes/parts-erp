@@ -62,7 +62,6 @@ export class SettingsPage implements OnInit {
     backup_next_run_at: null,
     backup_state: 'setup_required',
     backup_last_error_code: null,
-    backup_local_dir: null,
   });
   readonly section = String(this.route.snapshot.data['section'] ?? 'home');
   readonly draft = {
@@ -85,7 +84,9 @@ export class SettingsPage implements OnInit {
   ngOnInit(): void {
     const params = new URLSearchParams(window.location.search);
     if (params.get('drive_connected') === 'true')
-      this.message.set('Google Drive conectado. Um backup será feito automaticamente. Salve a política para manter os próximos agendados.');
+      this.message.set(
+        'Google Drive conectado. Um backup será feito automaticamente. Salve a política para manter os próximos agendados.',
+      );
     if (params.get('drive_error') === 'validation')
       this.error.set(
         'O Google autorizou o acesso, mas o ERP não conseguiu ler o Drive com essa permissão. ' +

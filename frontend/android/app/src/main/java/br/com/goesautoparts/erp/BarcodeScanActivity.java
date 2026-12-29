@@ -107,6 +107,7 @@ public class BarcodeScanActivity extends AppCompatActivity {
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
+    @androidx.annotation.OptIn(markerClass = {androidx.camera.camera2.interop.ExperimentalCamera2Interop.class, androidx.camera.core.ExperimentalGetImage.class})
     private void bindCamera() {
         var future = ProcessCameraProvider.getInstance(this);
         future.addListener(() -> {

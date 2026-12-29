@@ -57,7 +57,7 @@ from app.models.sales import (  # noqa: F401
     StockMovement,
 )
 from app.models.telemetry import HealthSnapshot, TelemetryEvent  # noqa: F401  (reexportado)
-from app.models.mercadopago import (
+from app.models.mercadopago import (  # noqa: F401
     MercadoPagoAccount,
     MercadoPagoConfig,
     MercadoPagoMovement,
@@ -80,4 +80,5 @@ from app.models.vehicle_market import (  # noqa: F401
     VehicleMarketSnapshot,
 )
 
+from app.models.oauth_attempt import OAuthAttempt  # noqa: F401
 from app.models.marketplace_recovery import MarketplaceInbox, MarketplaceRecovery  # noqa: F401

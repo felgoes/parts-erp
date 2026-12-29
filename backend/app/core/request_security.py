@@ -45,6 +45,12 @@ def enforce_rate_limit(
     """Janela deslizante simples: barra o excesso sem atrapalhar quem usa normalmente."""
     now = monotonic()
     with _security_lock:
+        if key not in _rate_windows and len(_rate_windows) >= 4096:
+            for known, events in list(_rate_windows.items()):
+                if not events or events[-1] <= now - max(window_seconds, 60):
+                    _rate_windows.pop(known, None)
+            if len(_rate_windows) >= 4096:
+                raise HTTPException(status_code=429, detail=detail)
         window = _rate_windows[key]
         while window and window[0] <= now - window_seconds:
             window.popleft()
@@ -94,12 +100,12 @@ def verify_webhook_secret(
 
 async def read_json_object(request: Request, max_bytes: int) -> dict[str, Any]:
     """Read a bounded JSON request body and require an object payload."""
-    body = await request.body()
-    if len(body) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail="Payload do webhook excede o limite permitido",
-        )
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > max_bytes:
+            raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                                detail="Payload do webhook excede o limite permitido")
+        body.extend(chunk)
     try:
         payload = json.loads(body)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:

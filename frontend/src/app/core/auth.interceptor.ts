@@ -14,9 +14,15 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     request.url.startsWith('/api/v1/')
       ? request.clone({ url: `https://erp.goesautoparts.com.br${request.url}` })
       : request;
-  const secured = auth.token
-    ? apiRequest.clone({ setHeaders: { Authorization: `Bearer ${auth.token}` } })
-    : apiRequest;
+  const target = new URL(apiRequest.url, window.location.origin);
+  const apiOrigin =
+    target.origin === window.location.origin ||
+    target.origin === 'https://erp.goesautoparts.com.br';
+  const isApi = apiOrigin && target.pathname.startsWith('/api/v1/');
+  const secured =
+    auth.token && isApi
+      ? apiRequest.clone({ setHeaders: { Authorization: `Bearer ${auth.token}` } })
+      : apiRequest;
   activity.started();
   return next(secured).pipe(
     tap((event) => {
@@ -25,6 +31,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     catchError((error: HttpErrorResponse) => {
       activity.settled(error.status ?? 0);
       if (
+        isApi &&
         error.status === 401 &&
         !request.url.endsWith('/auth/login') &&
         !request.url.endsWith('/auth/logout')

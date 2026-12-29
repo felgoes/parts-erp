@@ -39,7 +39,7 @@
     "jsdom": "^28.0.0",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2",
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": "24.16.0"
@@ -48,10 +48,15 @@
     "cross-spawn": "7.1.1",
     "tar": "8.0.2",
     "@modelcontextprotocol/sdk": "1.32.0",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "zod": "4.6.6",
     "body-parser": "2.4.0",
     "undici@^6": "6.29.1",
-    "undici@^7": "7.30.1"
+    "undici@^7": "7.30.1",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "minimatch": "11.0.30",
+    "semver": "7.8.6",
+    "glob": "15.0.18"
   }
 }

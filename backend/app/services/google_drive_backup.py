@@ -34,15 +34,7 @@ def callback_url() -> str:
     return f"{base}/api/v1/settings/backup/google-drive/callback"
 
 
-def authorization_url(settings_row: ErpSettings) -> str:
-    state = encrypt_secret(
-        json.dumps(
-            {
-                "kind": "google-drive",
-                "expires": (datetime.now(UTC) + timedelta(minutes=10)).timestamp(),
-            }
-        )
-    )
+def authorization_url(settings_row: ErpSettings, state: str) -> str:
     return "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(
         {
             "client_id": settings_row.drive_client_id,

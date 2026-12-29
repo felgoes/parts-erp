@@ -84,6 +84,7 @@ export class SettingsApi {
   connectGoogleDrive(): Observable<{ authorization_url: string; redirect_uri: string }> {
     return this.http.get<{ authorization_url: string; redirect_uri: string }>(
       `${this.base}/settings/backup/google-drive/connect`,
+      { withCredentials: true },
     );
   }
   runGoogleDriveBackup(): Observable<{ filename: string; message: string }> {

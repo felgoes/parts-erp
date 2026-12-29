@@ -38,7 +38,6 @@ class ErpSettingsOut(BaseModel):
     backup_next_run_at: datetime | None = None
     backup_state: str = "setup_required"
     backup_last_error_code: str | None = None
-    backup_local_dir: str | None = None
 
 
 class ErpSettingsUpdate(BaseModel):

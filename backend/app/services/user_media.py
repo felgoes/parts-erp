@@ -14,13 +14,13 @@ def store_user_avatar(contents: bytes) -> str:
     if not contents or len(contents) > MAX_USER_AVATAR_BYTES:
         raise ValueError("A foto deve ter até 5 MB")
     try:
-        with Image.open(BytesIO(contents)) as probe:
+        with Image.open(BytesIO(contents), formats=["JPEG", "PNG", "WEBP"]) as probe:
             if probe.format not in {"JPEG", "PNG", "WEBP"}:
                 raise ValueError("Formato inválido. Use JPG, PNG ou WebP")
             if probe.width * probe.height > MAX_USER_AVATAR_PIXELS:
                 raise ValueError("A imagem excede o limite de resolução permitido")
             probe.verify()
-        with Image.open(BytesIO(contents)) as source:
+        with Image.open(BytesIO(contents), formats=["JPEG", "PNG", "WEBP"]) as source:
             image = ImageOps.exif_transpose(source).convert("RGB")
             image = ImageOps.fit(image, (512, 512), method=Image.Resampling.LANCZOS)
             filename = f"{uuid4().hex}.jpg"

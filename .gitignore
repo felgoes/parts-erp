@@ -25,3 +25,6 @@ frontend/android/app/google-services.json
 .vscode/
 !.vscode/extensions.json
 .DS_Store
+
+/deploy/termux/nginx.conf
+/deploy/termux/redis.conf

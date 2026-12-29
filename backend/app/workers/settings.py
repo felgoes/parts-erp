@@ -1,5 +1,5 @@
 import asyncio
-import logging
+from app.core.safe_logging import get_logger
 import time as clock
 from datetime import datetime
 from typing import Any
@@ -50,7 +50,7 @@ from app.workers.mercadopago import (
 )
 from app.workers.vehicle_market import refresh_vehicle_market_fleet, vehicle_market_cron_jobs
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 def _process_mercadolivre_notification(topic: str, resource: str, seller_id: str) -> bool | None:

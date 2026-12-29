@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
+umask 077
 
 APP_DIR="${PARTS_ERP_DIR:-$HOME/parts-erp}"
 RUN_DIR="$APP_DIR/data/run"
@@ -31,7 +32,7 @@ if ! is_running "$RUN_DIR/api.pid"; then
   rm -f "$RUN_DIR/api.pid"
   (
     cd "$APP_DIR/backend"
-    exec nohup "$VENV/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+    exec nohup "$VENV/bin/python" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
   ) >>"$LOG_DIR/api.log" 2>&1 9>&- &
   echo $! >"$RUN_DIR/api.pid"
 fi

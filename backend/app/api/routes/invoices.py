@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_permission
 from app.core.config import get_settings
-from app.core.permissions import Permission
+from app.services.document_access import document_response
+from app.core.permissions import Permission, has_permission
 from app.db.session import get_db
 from app.models import (
     AfterSaleCase,
@@ -279,7 +280,7 @@ def create_document_browser_url(
     invoice_id: str,
     document_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission(Permission.INVOICE_READ)),
+    user: User = Depends(require_permission(Permission.INVOICE_READ)),
 ) -> dict[str, str]:
     document = db.scalar(
         select(InvoiceDocument).where(
@@ -294,6 +295,7 @@ def create_document_browser_url(
             "invoice_id": invoice_id,
             "document_id": document_id,
             "type": "document_view",
+            "sub": user.id,
             "iat": now,
             "exp": now + timedelta(minutes=5),
         },
@@ -307,9 +309,11 @@ def create_document_browser_url(
 def open_document_in_browser(token: str, db: Session = Depends(get_db)) -> FileResponse:
     try:
         payload = jwt.decode(
-            token, get_settings().secret_key.get_secret_value(), algorithms=["HS256"]
+            token, get_settings().secret_key.get_secret_value(), algorithms=["HS256"],
+            options={"require": ["exp", "iat", "sub"]}
         )
-        if payload.get("type") != "document_view":
+        user = db.get(User, payload["sub"])
+        if payload.get("type") != "document_view" or not user or not user.active or not has_permission(user.role, Permission.INVOICE_READ):
             raise ValueError("token inválido")
     except Exception as error:
         raise HTTPException(status_code=401, detail="Link do documento expirado") from error
@@ -324,12 +328,7 @@ def open_document_in_browser(token: str, db: Session = Depends(get_db)) -> FileR
     media_type = (
         "application/pdf" if document.document_type in {"pdf", "label_pdf"} else "application/xml"
     )
-    return FileResponse(
-        document.storage_path,
-        media_type=media_type,
-        filename=document.filename,
-        headers={"Content-Disposition": f'inline; filename="{document.filename}"'},
-    )
+    return document_response(document.storage_path, document.filename, media_type, inline=True)
 
 
 @router.get("/{invoice_id}/documents/{document_id}")
@@ -349,4 +348,4 @@ def download_document(
     media_type = (
         "application/pdf" if document.document_type in {"pdf", "label_pdf"} else "application/xml"
     )
-    return FileResponse(document.storage_path, media_type=media_type, filename=document.filename)
+    return document_response(document.storage_path, document.filename, media_type)

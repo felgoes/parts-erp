@@ -7,7 +7,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.queue import close_queue_pool
+from app.core.safe_logging import install
 
+install()
 settings = get_settings()
 
 
@@ -22,6 +24,7 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
+    openapi_url="/openapi.json" if settings.app_env != "production" else None,
     lifespan=lifespan,
 )
 app.add_middleware(

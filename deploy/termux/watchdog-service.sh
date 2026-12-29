@@ -2,7 +2,7 @@
 set -eu
 export PREFIX=/data/data/com.termux/files/usr
 export PATH="$PREFIX/bin:$PATH"
-export PARTS_ERP_DIR=/data/data/com.termux/files/home/parts-erp
+export PARTS_ERP_DIR="${PARTS_ERP_DIR:-$HOME/parts-erp}"
 mkdir -p "$PARTS_ERP_DIR/data/run"
 exec 8>"$PARTS_ERP_DIR/data/run/watchdog.lock"
 flock -n 8 || exit 0

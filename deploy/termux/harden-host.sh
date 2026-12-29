@@ -66,10 +66,10 @@ fi
 )
 
 mkdir -p "$SVDIR/parts-erp-watchdog/log" "$PREFIX/var/log/sv/parts-erp-watchdog"
-cat >"$SVDIR/parts-erp-watchdog/run" <<'RUN'
+cat >"$SVDIR/parts-erp-watchdog/run" <<RUN
 #!/data/data/com.termux/files/usr/bin/sh
 exec 2>&1
-exec /data/data/com.termux/files/home/parts-erp/deploy/termux/watchdog-service.sh
+exec "$APP_DIR/deploy/termux/watchdog-service.sh"
 RUN
 cat >"$SVDIR/parts-erp-watchdog/log/run" <<'LOG'
 #!/data/data/com.termux/files/usr/bin/sh

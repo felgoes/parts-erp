@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import Request, Response, APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, require_permission
 from app.core.config import get_settings
 from app.core.permissions import Permission
-from app.core.security import decrypt_secret, encrypt_secret
+from app.core.security import encrypt_secret
 from app.db.session import get_db
 from app.models import ErpSettings, User
 from app.schemas.common import ErpSettingsOut, ErpSettingsUpdate
+from app.services import oauth_attempts
 from app.services.google_drive_backup import (
     DriveAccessError,
     authorization_url,
@@ -28,7 +29,6 @@ from app.services.backup_health import (
     backup_state,
     last_attempt_at,
     last_success_at,
-    local_backup_dir,
     next_run_at,
 )
 from app.services.purchase_import import PROFILE_SCHEMA, delete_profile, list_profiles, save_profile
@@ -68,7 +68,7 @@ def _validated_logo(value: str | None) -> str | None:
         contents = base64.b64decode(encoded, validate=True)
         if not contents or len(contents) > LOGO_MAX_BYTES:
             raise ValueError("Tamanho inválido")
-        with Image.open(io.BytesIO(contents)) as image:
+        with Image.open(io.BytesIO(contents), formats=["JPEG", "PNG", "WEBP"]) as image:
             if image.format not in {"PNG", "JPEG", "WEBP"}:
                 raise ValueError("Formato inválido")
             image.verify()
@@ -112,7 +112,6 @@ def _settings_out(current: ErpSettings) -> ErpSettingsOut:
         backup_next_run_at=next_run_at(current),
         backup_state=backup_state(current),
         backup_last_error_code=current.backup_last_error_code,
-        backup_local_dir=str(local_backup_dir(current)),
     )
 
 
@@ -142,19 +141,21 @@ def update_settings(
 
 @router.get("/backup/google-drive/connect")
 def connect_google_drive(
+    response: Response,
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission(Permission.SETTINGS_MANAGE)),
+    user: User = Depends(require_permission(Permission.SETTINGS_MANAGE)),
 ) -> dict[str, str]:
     current = db.get(ErpSettings, "global")
     if not current or not current.drive_client_id or not current.encrypted_drive_client_secret:
         raise HTTPException(
             status_code=400, detail="Informe o Client ID e o segredo OAuth do Google Drive primeiro"
         )
-    return {"authorization_url": authorization_url(current), "redirect_uri": callback_url()}
+    return {"authorization_url": authorization_url(current, oauth_attempts.begin(db, user, "drive", response)), "redirect_uri": callback_url()}
 
 
 @router.get("/backup/google-drive/callback")
 def google_drive_callback(
+    request: Request,
     code: str | None = None,
     error: str | None = None,
     state: str | None = None,
@@ -164,7 +165,7 @@ def google_drive_callback(
     if error or not code or not state:
         return RedirectResponse(f"{destination}?drive_error=cancelled")
     try:
-        decrypt_secret(state)
+        oauth_attempts.consume(db, "drive", state, request)
         current = db.get(ErpSettings, "global")
         if not current:
             raise ValueError("configuração ausente")

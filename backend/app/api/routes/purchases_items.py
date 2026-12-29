@@ -15,6 +15,7 @@ from app.api.routes.purchases_support import (
     _recompute_purchase_costs,
 )
 from app.core.config import get_settings
+from app.services.document_access import document_response
 from app.core.permissions import Permission
 from app.db.session import get_db
 from app.models import (
@@ -103,9 +104,7 @@ def download_purchase_attachment(
     )
     if not attachment:
         raise HTTPException(status_code=404, detail="Documento não encontrado")
-    return FileResponse(
-        attachment.storage_path, media_type=attachment.content_type, filename=attachment.filename
-    )
+    return document_response(attachment.storage_path, attachment.filename, attachment.content_type)
 
 
 @router.get("/{purchase_id}", response_model=PurchaseOut)

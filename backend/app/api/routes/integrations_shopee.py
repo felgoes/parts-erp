@@ -11,7 +11,7 @@ from app.api.deps import require_permission
 from app.core.config import get_settings
 from app.core.permissions import Permission
 from app.core.queue import get_queue_pool
-from app.core.security import decode_token, encrypt_secret
+from app.core.security import encrypt_secret
 from app.db.session import get_db
 from app.integrations.shopee.client import ShopeeClient, ShopeeError
 from app.models import (
@@ -19,6 +19,7 @@ from app.models import (
     ShopeeConfig,
     User,
 )
+from app.services import oauth_attempts
 from app.schemas.common import (
     ShopeeConfigOut,
     ShopeeConfigUpdate,
@@ -114,27 +115,17 @@ def connect_shopee(
     partner_key = config.encrypted_partner_key if config else settings.shopee_partner_key
     if not partner_id or not partner_key:
         raise HTTPException(status_code=503, detail="Credenciais da Shopee não configuradas")
-    now = datetime.now(UTC)
-    state = jwt.encode(
-        {"sub": user.id, "type": "shopee_oauth", "iat": now, "exp": now + timedelta(minutes=10)},
-        settings.secret_key.get_secret_value(),
-        algorithm="HS256",
-    )
     redirect_uri = (config.redirect_uri if config else None) or str(settings.shopee_redirect_uri)
     key = (
         partner_key.get_secret_value() if hasattr(partner_key, "get_secret_value") else partner_key
     )
-    response = JSONResponse(
-        {"authorization_url": ShopeeClient(partner_id, key).authorization_url(redirect_uri)}
-    )
-    response.set_cookie(
-        "shopee_oauth_state",
-        state,
-        max_age=600,
-        httponly=True,
-        secure=redirect_uri.startswith("https://"),
-        samesite="lax",
-    )
+    response = JSONResponse({})
+    state = oauth_attempts.begin(db, user, "shopee", response)
+    redirect_uri += ("&" if "?" in redirect_uri else "?") + "state=" + state
+    response.body = JSONResponse({
+        "authorization_url": ShopeeClient(partner_id, key).authorization_url(redirect_uri)
+    }).body
+    response.headers["content-length"] = str(len(response.body))
     return response
 
 
@@ -143,16 +134,12 @@ async def shopee_callback(
     request: Request,
     code: str,
     shop_id: str,
+    state: str = "",
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     settings = get_settings()
     try:
-        state = request.cookies.get("shopee_oauth_state")
-        if not state:
-            raise jwt.InvalidTokenError
-        payload = decode_token(state)
-        if payload.get("type") != "shopee_oauth":
-            raise jwt.InvalidTokenError
+        oauth_attempts.consume(db, "shopee", state, request)
         config = db.scalar(select(ShopeeConfig).limit(1))
         partner_id = config.partner_id if config else settings.shopee_partner_id
         encrypted_key = config.encrypted_partner_key if config else settings.shopee_partner_key
@@ -189,8 +176,8 @@ async def shopee_callback(
             logger.warning("OAuth concluído, mas a sincronização inicial não entrou na fila.")
     except (jwt.PyJWTError, KeyError, ShopeeError, ValueError):
         response = RedirectResponse(f"{settings.frontend_url}/integrations?error=shopee_oauth")
-        response.delete_cookie("shopee_oauth_state")
+        response.delete_cookie("erp_oauth_shopee", path="/api/v1")
         return response
     response = RedirectResponse(f"{settings.frontend_url}/integrations?shopee_connected=true")
-    response.delete_cookie("shopee_oauth_state")
+    response.delete_cookie("erp_oauth_shopee", path="/api/v1")
     return response

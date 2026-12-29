@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Varredura de segredo antes do push (o repositório é privado, mas segredo versionado é
+# Varredura de segredo antes do push (o repositório é público; segredo versionado é
 # segredo vazado: histórico é permanente e o clone vive em cada PC e no S9).
 #
 #   ./scripts/dev/secret-scan.sh            # arquivos do repositório + o que o push levaria

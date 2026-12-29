@@ -1,8 +1,6 @@
-from collections import defaultdict, deque
+from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from hashlib import sha256
-from threading import Lock
-from time import monotonic
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_permission
 from app.core.config import get_settings
+from app.core.request_security import client_ip, enforce_rate_limit
 from app.core.permissions import Permission
 from app.core.queue import get_queue_pool
 from app.db.session import get_db
@@ -39,24 +38,6 @@ ALLOWED_EVENTS = {
     "library_reference_copy",
 }
 ALLOWED_PROPERTIES = {"sku", "provider", "external_item_id", "listing_id", "placement", "brand", "model", "year", "source", "campaign", "vehicle_id", "part_id", "entry_source"}
-_rate_windows: dict[str, deque[float]] = defaultdict(deque)
-_rate_lock = Lock()
-
-
-def _enforce_rate_limit(key: str, limit: int) -> None:
-    now = monotonic()
-    with _rate_lock:
-        window = _rate_windows[key]
-        while window and window[0] <= now - 60:
-            window.popleft()
-        if len(window) >= limit:
-            raise HTTPException(
-                status_code=429,
-                detail="Muitos eventos; tente novamente em instantes",
-            )
-        window.append(now)
-
-
 def _safe_properties(properties: dict[str, Any]) -> dict[str, Any]:
     clean: dict[str, Any] = {}
     for key, value in properties.items():
@@ -79,12 +60,8 @@ def collect_event(
         raise HTTPException(status_code=422, detail="Evento nao permitido")
     settings = get_settings()
     anonymous_id = payload.anonymous_id or ""
-    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
-    client_ip = (forwarded or (request.client.host if request.client else "unknown")).split(",")[0]
-    _enforce_rate_limit(
-        sha256(f"{client_ip}:{anonymous_id}".encode()).hexdigest(),
-        settings.telemetry_rate_limit_per_minute,
-    )
+    enforce_rate_limit(f"telemetry:ip:{client_ip(request)}", settings.telemetry_rate_limit_per_minute)
+    enforce_rate_limit("telemetry:global", 1200)
     visitor_hash = (
         sha256(f"{settings.secret_key.get_secret_value()}:{anonymous_id}".encode()).hexdigest()
         if anonymous_id

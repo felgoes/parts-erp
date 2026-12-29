@@ -22,10 +22,16 @@ export class MercadoPagoApi {
     return this.http.get<MercadoPagoConfig>(this.base + '/integrations/mercadopago/config');
   }
   saveConfig(payload: MercadoPagoConfigUpdate): Observable<MercadoPagoConfig> {
-    return this.http.put<MercadoPagoConfig>(this.base + '/integrations/mercadopago/config', payload);
+    return this.http.put<MercadoPagoConfig>(
+      this.base + '/integrations/mercadopago/config',
+      payload,
+    );
   }
   connect(): Observable<{ authorization_url: string }> {
-    return this.http.get<{ authorization_url: string }>(this.base + '/integrations/mercadopago/connect');
+    return this.http.get<{ authorization_url: string }>(
+      this.base + '/integrations/mercadopago/connect',
+      { withCredentials: true },
+    );
   }
   disconnect(): Observable<void> {
     return this.http.delete<void>(this.base + '/integrations/mercadopago/disconnect');

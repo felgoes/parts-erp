@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,10 +12,11 @@ from app.api.deps import require_permission
 from app.core.config import get_settings
 from app.core.permissions import Permission
 from app.core.queue import get_queue_pool
-from app.core.security import decode_token, decrypt_secret, encrypt_secret
+from app.core.security import encrypt_secret
 from app.db.session import get_db
 from app.integrations.mercadopago.client import MercadoPagoClient, MercadoPagoError
 from app.models import MercadoPagoAccount, MercadoPagoConfig, User
+from app.services import oauth_attempts
 from app.schemas.mercadopago import (
     MercadoPagoConfigOut,
     MercadoPagoConfigUpdate,
@@ -90,23 +91,13 @@ def update_config(
 
 @router.get("/connect")
 def connect(
+    response: Response,
     db: Session = Depends(get_db),
     user: User = Depends(require_permission(Permission.INTEGRATION_CONFIG)),
 ) -> dict[str, str]:
-    settings = get_settings()
     client = MercadoPagoClient(db)
     try:
-        now = datetime.now(UTC)
-        state = jwt.encode(
-            {
-                "sub": user.id,
-                "type": "mp_oauth",
-                "iat": now,
-                "exp": now + timedelta(minutes=10),
-            },
-            settings.secret_key.get_secret_value(),
-            algorithm="HS256",
-        )
+        state = oauth_attempts.begin(db, user, "mp", response)
         return {"authorization_url": client.authorization_url(state)}
     except MercadoPagoError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -114,6 +105,7 @@ def connect(
 
 @router.get("/callback")
 async def callback(
+    request: Request,
     code: str | None = None,
     state: str = "",
     error: str | None = None,
@@ -123,9 +115,7 @@ async def callback(
     result = "mercadopago_error=oauth"
     if code and not error:
         try:
-            claims = decode_token(state)
-            if claims.get("type") != "mp_oauth" or not claims.get("sub"):
-                raise jwt.InvalidTokenError
+            oauth_attempts.consume(db, "mp", state, request)
             client = MercadoPagoClient(db)
             tokens = client.exchange_code(code)
             account_id = str(tokens.get("user_id") or "")

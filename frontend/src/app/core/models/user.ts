@@ -29,7 +29,6 @@ export interface ErpSettings {
   backup_next_run_at: string | null;
   backup_state: string;
   backup_last_error_code: string | null;
-  backup_local_dir: string | null;
 }
 export interface AuthToken {
   access_token: string;
